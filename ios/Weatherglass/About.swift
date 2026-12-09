@@ -1,28 +1,16 @@
 import SwiftUI
 import UIKit
 
-// The About page and the one-time donation reminder, matching the Android
-// app (ui/About.kt) and the other PeerLoom apps.
+// The About page, matching the Android app (ui/About.kt) without its
+// donation parts, and the other PeerLoom apps.
 
-/// Donations are hidden on iOS for now (asked for 2026-11-26): no "Support
-/// development" section and no two-week reminder. Set to true to bring both back.
-let showDonations = false
+/// No donations or Bitcoin links on iOS: App Review rejected 1.0.0 under
+/// guideline 2.5.19 for the unused tip code (2026-12-08). The Android app keeps
+/// them; git history has the iOS version (BtcSheet, DonationReminder).
 
-private let lightningAddress = "peerloomllc@strike.me"
-private let strikeTipUrl = "https://strike.me/peerloomllc/"
-private let btcOnchain = "bc1q0kksenz3j4u9ppe6f4krclvzwxk7sjy00cc9cf"
-private let buyMeACoffee = "https://buymeacoffee.com/peerloomllc"
-private let crashCourse = "https://nakamotoinstitute.org/crash-course/"
 private let email = "peerloomllc@proton.me"
 private let issues = "https://github.com/peerloomllc/weatherglass/issues"
 private let site = "https://peerloomllc.com/weatherglass/"
-
-private let wallets = [
-    ("Strike", "Simple Lightning payments", "https://strike.me"),
-    ("Cash App", "Send Bitcoin via Lightning", "https://cash.app"),
-    ("Wallet of Satoshi", "Beginner-friendly Lightning wallet", "https://walletofsatoshi.com"),
-    ("Phoenix", "Self-custodial Lightning wallet", "https://phoenix.acinq.co"),
-]
 
 private let credits = [
     ("Open-Meteo", "CC BY 4.0", "Forecasts, 15-minute rain and city search"),
@@ -37,7 +25,6 @@ struct AboutSheet: View {
     @Environment(\.look) var look
     @Environment(\.dismiss) var dismiss
     @State var openId: String?
-    @State private var btc = false
     @State private var sharing = false
 
     var body: some View {
@@ -52,17 +39,6 @@ struct AboutSheet: View {
                     .padding(.bottom, 6)
                     section("How it works", "how") {
                         T("Your phone asks Open-Meteo for the forecast and the US National Weather Service for alerts, directly. There is no Weatherglass server in between, no account and no tracking. Your location is only sent to them to get your forecast, and only roughly.", 14)
-                    }
-                    if showDonations { section("Support development", "support") {
-                        T("Weatherglass is free, with no ads, accounts or subscriptions. If you get value from it, please consider returning value.", 14)
-                        HStack(spacing: 10) {
-                            PillButton("⚡ BTC ⚡", primary: true) { btc = true }
-                            PillButton("$ USD $") { open(buyMeACoffee) }
-                        }
-                    } }
-                    section("Learn about Bitcoin", "bitcoin") {
-                        T("New to Bitcoin? The Satoshi Nakamoto Institute has a free, short crash course on how Bitcoin works and why it matters.", 14)
-                        PillButton("Bitcoin crash course ↗\u{FE0E}") { open(crashCourse) }
                     }
                     section("Share the app", "share") {
                         T("Know someone who wants a simple weather app with no ads, and widgets and skins they can make their own? Tell them about Weatherglass.", 14)
@@ -95,7 +71,6 @@ struct AboutSheet: View {
             }
             .background(look.bgTop)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
-            .sheet(isPresented: $btc) { BtcSheet().environment(\.look, look) }
         }
     }
 
@@ -131,74 +106,4 @@ struct PillButton: View {
         }
         .buttonStyle(.plain)
     }
-}
-
-/// Ways to give in Bitcoin: open a Lightning wallet, copy the address, pay in a browser or on-chain.
-struct BtcSheet: View {
-    @Environment(\.look) var look
-    @State private var copied: String?
-
-    var body: some View {
-        let wallet = UIApplication.shared.canOpenURL(URL(string: "lightning:\(lightningAddress)")!)
-        ScrollView {
-            VStack(spacing: 10) {
-                T("⚡ Bitcoin Lightning ⚡", 20, .medium)
-                T("Support Weatherglass with Bitcoin over Lightning (fast and low-fee) or on-chain.", 14)
-                if wallet {
-                    PillButton("Open in your Lightning wallet", primary: true) { open("lightning:\(lightningAddress)") }
-                    T("or use another method:", 13, color: look.subtle)
-                }
-                copyRow("Lightning address", lightningAddress, "Paste into any Lightning, ecash or web wallet.")
-                PillButton("Show a QR code or pay in a browser") { open(strikeTipUrl) }
-                T("Scan it from another device.", 12, color: look.subtle)
-                copyRow("On-chain Bitcoin", btcOnchain, "Fees are higher on-chain, so Lightning is cheaper for small amounts.")
-                if !wallet {
-                    T(look.label("No Lightning wallet yet?"), 15, .medium).frame(maxWidth: .infinity, alignment: .leading)
-                    ForEach(wallets, id: \.0) { name, what, url in
-                        Button { open(url) } label: {
-                            VStack(alignment: .leading, spacing: 2) {
-                                T("\(name) ↗\u{FE0E}", 14, .medium)
-                                T(what, 13, color: look.subtle)
-                            }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                    T("After installing, come back here and tap BTC again.", 13, color: look.subtle)
-                }
-            }
-            .padding(20)
-        }
-        .background(look.bgTop)
-        .presentationDetents([.large])
-    }
-
-    private func copyRow(_ label: String, _ value: String, _ hint: String) -> some View {
-        Button {
-            UIPasteboard.general.string = value
-            copied = label
-        } label: {
-            VStack(alignment: .leading, spacing: 3) {
-                T(look.label(label), 13, color: look.subtle)
-                T(value, 14, .medium).lineLimit(1).minimumScaleFactor(0.6)
-                T(copied == label ? "Copied" : "Tap to copy. \(hint)", 12, color: look.subtle)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading).padding(12)
-            .background(look.card, in: RoundedRectangle(cornerRadius: 12))
-        }
-        .buttonStyle(.plain)
-    }
-}
-
-/// The donation reminder is due once, two weeks after first use, and never again.
-enum DonationReminder {
-    static func due(now: Date = Date()) -> Bool {
-        guard showDonations else { return false }
-        let d = Store.shared.defaults
-        if d.object(forKey: "firstUseAt") == nil { d.set(now.timeIntervalSince1970, forKey: "firstUseAt") }
-        let first = d.double(forKey: "firstUseAt")
-        return !d.bool(forKey: "donateShown") && now.timeIntervalSince1970 - first >= 14 * 86400
-    }
-
-    static func markShown() { Store.shared.defaults.set(true, forKey: "donateShown") }
 }
