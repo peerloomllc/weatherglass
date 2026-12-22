@@ -1,14 +1,13 @@
 #!/bin/bash
-# Build the iPhone app on the Mac Mini and install it on the iPhone plugged
-# into this Linux box over USB, signed with the development profiles
+# Build the iPhone app on the Mac Mini and install it on the iPhone SE plugged
+# into it, signed with the development profiles
 # ("Weatherglass Development" and "Weatherglass Widgets Development", which
 # list the phone). No TestFlight needed.
 #   ios/device-install.sh
 set -euo pipefail
 MAC=tims-mac-mini.local
 cd "$(dirname "$0")/.."
-LOCAL_IPA=/tmp/weatherglass-dev.ipa
-idevice_id -l | grep -q . || { echo "No iPhone on USB (idevice_id -l is empty)"; exit 1; }
+DEVICE_UDID="${DEVICE_UDID:-00008030-0009714C2613402E}" # the iPhone SE
 
 rsync -az --delete --exclude build/ --exclude Weatherglass.xcodeproj/ --relative \
   ios/ app/src/main/res/drawable-nodpi/ app/src/main/res/raw/ app/src/main/assets/ "$MAC:peerloomllc/weather/"
@@ -48,5 +47,4 @@ PATH="$XPATH" xcodebuild -exportArchive -archivePath build/Dev.xcarchive -export
 ls build/dev-export/*.ipa >/dev/null
 REMOTE
 
-scp -q "$MAC:peerloomllc/weather/ios/build/dev-export/Weatherglass.ipa" "$LOCAL_IPA"
-ideviceinstaller install "$LOCAL_IPA" 2>&1 | tail -2
+ssh "$MAC" "set -o pipefail; xcrun devicectl device install app --device $DEVICE_UDID peerloomllc/weather/ios/build/dev-export/Weatherglass.ipa 2>&1 | tail -3"
