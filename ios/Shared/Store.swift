@@ -51,7 +51,13 @@ final class Store {
     /// Download a fresh forecast (and US alerts) and save it.
     func refresh(_ p: Place) async throws -> Forecast {
         var f = try await OpenMeteo.fetch(p)
-        if settings.alerts { f.alerts = await Nws.fetch(p.lat, p.lon) }
+        if settings.alerts {
+            do { f.alerts = try await Nws.fetch(p.lat, p.lon) } catch {
+                // A failed check says nothing about the warnings we have, so keep them.
+                f.alerts = activeAlerts(load(p)?.alerts ?? [])
+                f.alertsFailed = true
+            }
+        }
         save(f)
         return f
     }

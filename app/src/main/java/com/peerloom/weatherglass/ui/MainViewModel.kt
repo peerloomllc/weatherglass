@@ -53,7 +53,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val p = place ?: return
         if (_state.value.refreshing) return
         val cached = _state.value.forecast
-        if (!force && cached != null && cached.place == p && System.currentTimeMillis() - cached.fetchedAt < 10 * 60_000) return
+        if (!force && cached != null && !cached.alertsFailed && cached.place == p && System.currentTimeMillis() - cached.fetchedAt < 10 * 60_000) return
         _state.update { it.copy(refreshing = true, error = null) }
         viewModelScope.launch {
             try {
@@ -63,6 +63,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         target = p.copy(lat = loc.latitude, lon = loc.longitude)
                         replacePlace(p, target)
                     }
+                }
+                if (!target.located) {
+                    _state.update {
+                        if (it.places.getOrNull(it.selected) == target) it.copy(error = "Could not find your location. Turn on location or pick a city.") else it
+                    }
+                    return@launch
                 }
                 val f = repo.refresh(target)
                 // Alerts shown on screen count as seen, so the hourly check

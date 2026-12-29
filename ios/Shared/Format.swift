@@ -122,3 +122,45 @@ func dayLabel(_ date: String, today: Date) -> String {
 }
 
 func dayString(_ d: Date) -> String { isoDay.string(from: d) }
+
+// A saved forecast stays on screen when a new one cannot be downloaded, so
+// everything shown as "now" or "today" is picked by the clock (data/Age.kt).
+
+/// The weather right now. `reading` has wind, humidity and feels like, and is nil once it is over an hour old.
+struct NowWeather {
+    var tempC: Double
+    var code: Int
+    var isDay: Bool
+    var reading: Current?
+}
+
+private func age(_ f: Forecast, _ now: Date) -> TimeInterval { now.timeIntervalSince1970 - f.fetchedAt / 1000 }
+
+/// The measured weather while it is under an hour old, after that the hourly forecast for this hour. Nil when that has run out.
+func nowWeather(_ f: Forecast, now: Date = Date()) -> NowWeather? {
+    let c = f.current
+    if age(f, now) < 3600 { return NowWeather(tempC: c.tempC, code: c.code, isDay: c.isDay, reading: c) }
+    let local = placeNow(f.utcOffsetSeconds, now: now)
+    guard let h = f.hours.first(where: { h in parseLocal(h.time).map { $0 <= local && local < $0.addingTimeInterval(3600) } ?? false }) else { return nil }
+    return NowWeather(tempC: h.tempC, code: h.code, isDay: h.isDay, reading: nil)
+}
+
+/// The forecast for the place's date today, or nil when it has run out.
+func todayOf(_ f: Forecast, now: Date = Date()) -> Day? {
+    let today = dayString(placeNow(f.utcOffsetSeconds, now: now))
+    return f.days.first { $0.date == today }
+}
+
+/// Warnings that have not ended. One without a readable end time stays.
+func activeAlerts(_ alerts: [Alert], now: Date = Date()) -> [Alert] {
+    let iso = ISO8601DateFormatter()
+    return alerts.filter { a in a.ends.flatMap { iso.date(from: $0) }.map { $0 > now } ?? true }
+}
+
+/// The age of a forecast over 2 hours old, nil for a newer one.
+func oldAge(_ f: Forecast, now: Date = Date()) -> String? {
+    let hours = Int(age(f, now) / 3600)
+    guard age(f, now) > 2 * 3600 else { return nil }
+    if hours < 24 { return "\(hours) hr ago" }
+    return hours < 48 ? "1 day ago" : "\(hours / 24) days ago"
+}

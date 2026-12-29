@@ -37,7 +37,7 @@ enum Background {
               let f = await store.refreshIfStale(p, maxAge: 20 * 60) else { return }
         WidgetCenter.shared.reloadAllTimelines()
         let s = store.settings
-        if s.alerts { Notifier.newAlerts(f.alerts, notify: true) }
+        if s.alerts && f.alertsFailed != true { Notifier.newAlerts(f.alerts, notify: true) }
         if s.freezeAlert { Notifier.freeze(f, thresholdC: s.freezeAtC) }
     }
 }

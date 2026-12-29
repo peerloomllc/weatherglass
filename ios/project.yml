@@ -52,8 +52,6 @@ targets:
     info:
       path: Weatherglass/Info.plist
       properties:
-        # The About page checks for a Lightning wallet before offering to open one.
-        LSApplicationQueriesSchemes: [lightning]
         # Only standard HTTPS, so App Store Connect does not ask about export compliance.
         ITSAppUsesNonExemptEncryption: false
         # Background refresh for alert notifications and widgets.

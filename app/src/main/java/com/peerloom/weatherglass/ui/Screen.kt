@@ -57,18 +57,23 @@ import com.peerloom.weatherglass.data.Condition
 import com.peerloom.weatherglass.data.Forecast
 import com.peerloom.weatherglass.data.Place
 import com.peerloom.weatherglass.data.Settings
+import com.peerloom.weatherglass.data.activeAlerts
+import com.peerloom.weatherglass.data.ageLabel
 import com.peerloom.weatherglass.data.clockLabel
 import com.peerloom.weatherglass.data.compass
 import com.peerloom.weatherglass.data.conditionFor
 import com.peerloom.weatherglass.data.conditionLabel
 import com.peerloom.weatherglass.data.dayLabel
 import com.peerloom.weatherglass.data.hourLabel
+import com.peerloom.weatherglass.data.nowWeather
+import com.peerloom.weatherglass.data.oldAge
 import com.peerloom.weatherglass.data.parseLocal
 import com.peerloom.weatherglass.data.placeNow
 import com.peerloom.weatherglass.data.rainText
 import com.peerloom.weatherglass.data.rainTiming
 import com.peerloom.weatherglass.data.temp
 import com.peerloom.weatherglass.data.tempText
+import com.peerloom.weatherglass.data.todayOf
 import com.peerloom.weatherglass.data.windText
 import com.peerloom.weatherglass.skin.iconFor
 import kotlin.math.roundToInt
@@ -221,9 +226,11 @@ private fun Forecast(state: UiState, openKey: Int?, onPlaces: () -> Unit, onSett
             return@LazyColumn
         }
         val now = placeNow(f.utcOffsetSeconds)
-        items(f.alerts) { AlertCard(it) }
+        oldAge(f)?.let { age -> item { T("Updated $age", 14.sp, look.subtle, modifier = Modifier.fillMaxWidth(), align = TextAlign.Center) } }
+        if (f.alertsFailed) item { T("Could not check for warnings", 14.sp, weight = FontWeight.Medium, modifier = Modifier.fillMaxWidth(), align = TextAlign.Center) }
+        items(activeAlerts(f.alerts)) { AlertCard(it) }
         item { Now(f, s, play = s.animate && openKey != null && played != openKey, onPlayed = { if (openKey != null) played = openKey }) }
-        val snow = conditionFor(f.current.code) == Condition.SNOW
+        val snow = nowWeather(f)?.let { conditionFor(it.code) } == Condition.SNOW
         rainTiming(f.quarters, now, snow)?.let { line -> item { Card { T(line, 16.sp, weight = FontWeight.Medium) } } }
         item { Hourly(f, s, now) }
         item { Daily(f, s, now.toLocalDate()) }
@@ -256,15 +263,22 @@ private fun AlertCard(a: Alert) {
 
 @Composable
 private fun Now(f: Forecast, s: Settings, play: Boolean, onPlayed: () -> Unit) {
-    val c = f.current
-    val today = f.days.firstOrNull()
+    val c = nowWeather(f)
+    val today = todayOf(f)
     Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        if (c == null) {
+            T("This forecast is too old. Pull down to update.", 16.sp, align = TextAlign.Center)
+            return@Column
+        }
         OpeningIcon(c.code, c.isDay, 120.dp, play, onPlayed)
         BigTemp(temp(c.tempC, s.tempUnit))
         T(look.label(conditionLabel(c.code, c.isDay)), 20.sp)
         Spacer(Modifier.height(4.dp))
-        val hl = today?.let { "  ·  H ${tempText(it.maxC, s.tempUnit)}  L ${tempText(it.minC, s.tempUnit)}" } ?: ""
-        T("Feels like ${tempText(c.feelsC, s.tempUnit)}$hl", 15.sp, look.subtle)
+        val line = listOfNotNull(
+            c.reading?.let { "Feels like ${tempText(it.feelsC, s.tempUnit)}" },
+            today?.let { "H ${tempText(it.maxC, s.tempUnit)}  L ${tempText(it.minC, s.tempUnit)}" },
+        )
+        T(line.joinToString("  ·  "), 15.sp, look.subtle)
     }
 }
 
@@ -272,6 +286,7 @@ private fun Now(f: Forecast, s: Settings, play: Boolean, onPlayed: () -> Unit) {
 private fun Hourly(f: Forecast, s: Settings, now: java.time.LocalDateTime) {
     val start = now.withMinute(0).withSecond(0)
     val hours = f.hours.filter { !parseLocal(it.time).isBefore(start) }.take(48)
+    if (hours.isEmpty()) return
     Card {
         Column {
             T(look.label("Next 48 hours"), 13.sp, look.subtle)
@@ -334,15 +349,17 @@ private fun RangeBar(lo: Int, hi: Int, min: Int, max: Int, modifier: Modifier) {
 
 @Composable
 private fun Details(f: Forecast, s: Settings) {
-    val c = f.current
-    val d = f.days.firstOrNull()
-    val todayRain = f.hours.filter { d != null && it.time.startsWith(d.date) }.sumOf { it.rainMm }
+    val c = nowWeather(f)?.reading
+    val d = todayOf(f)
+    val todayHours = f.hours.filter { d != null && it.time.startsWith(d.date) }
     val cells = buildList {
-        add("Wind" to "${windText(c.windKmh, s.windUnit)} ${compass(c.windDir)}")
-        add("Humidity" to "${c.humidity}%")
+        if (c != null) {
+            add("Wind" to "${windText(c.windKmh, s.windUnit)} ${compass(c.windDir)}")
+            add("Humidity" to "${c.humidity}%")
+        }
         if (d != null) {
             add("UV index" to "${d.uvMax.roundToInt()} ${uvWord(d.uvMax)}")
-            add("Rain today" to rainText(todayRain, s.tempUnit))
+            if (todayHours.isNotEmpty()) add("Rain today" to rainText(todayHours.sumOf { it.rainMm }, s.tempUnit))
             if (d.sunrise.isNotEmpty()) add("Sunrise" to clockLabel(d.sunrise, s.use24h))
             if (d.sunset.isNotEmpty()) add("Sunset" to clockLabel(d.sunset, s.use24h))
             daylightHours(d)?.let { day ->
@@ -375,16 +392,9 @@ private fun uvWord(uv: Double) = when {
 
 @Composable
 private fun Footer(f: Forecast, error: String?) {
-    val mins = ((System.currentTimeMillis() - f.fetchedAt) / 60_000).toInt()
-    val ago = when {
-        mins < 1 -> "just now"
-        mins < 60 -> "$mins min ago"
-        mins < 60 * 24 -> "${mins / 60} hr ago"
-        else -> "${mins / (60 * 24)} days ago"
-    }
     Column(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         if (error != null) T(error, 13.sp, look.accent)
-        T("Updated $ago", 13.sp, look.subtle)
+        T("Updated ${ageLabel(f.fetchedAt)}", 13.sp, look.subtle)
         T("Weather data by Open-Meteo.com", 12.sp, look.subtle)
         if (f.alerts.isNotEmpty()) T("Alerts from the US National Weather Service", 12.sp, look.subtle)
     }

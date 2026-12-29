@@ -1,21 +1,30 @@
 package com.peerloom.weatherglass.data
 
 import kotlinx.serialization.Serializable
+import java.util.Locale
 
-// US National Weather Service active alerts. Free, no key, US only. Outside
-// the US the call fails and we show no alerts.
+// US National Weather Service active alerts. Free, no key, US only.
 
 object Nws {
     fun alertsUrl(lat: Double, lon: Double) =
-        "https://api.weather.gov/alerts/active?point=${"%.4f".format(lat)},${"%.4f".format(lon)}"
+        "https://api.weather.gov/alerts/active?point=" + String.format(Locale.US, "%.4f,%.4f", lat, lon)
 
     // Rough box around the US states and Puerto Rico. Places outside it are
     // never sent to the NWS at all.
     fun covers(lat: Double, lon: Double) = lat in 17.0..72.0 && (lon in -180.0..-64.0)
 
-    fun fetch(lat: Double, lon: Double): List<Alert> =
-        if (!covers(lat, lon)) emptyList()
-        else parse(httpGet(alertsUrl(lat, lon), accept = "application/geo+json"))
+    /** Throws when the check fails. */
+    fun fetch(lat: Double, lon: Double): List<Alert> {
+        if (!covers(lat, lon)) return emptyList()
+        val body = try {
+            httpGet(alertsUrl(lat, lon), accept = "application/geo+json")
+        } catch (e: HttpException) {
+            // Inside our box but outside the US: the NWS answers 400 "out of bounds".
+            if (e.code == 400) return emptyList()
+            throw e
+        }
+        return parse(body)
+    }
 
     fun parse(body: String): List<Alert> =
         json.decodeFromString(Resp.serializer(), body).features.map {

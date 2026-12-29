@@ -64,12 +64,12 @@ final class AppModel: NSObject, ObservableObject, CLLocationManagerDelegate {
         defer { refreshing = false }
         do {
             let f: Forecast
-            if !force, let c = store.load(p), Date().timeIntervalSince1970 * 1000 - c.fetchedAt < 600_000 { f = c }
+            if !force, let c = store.load(p), c.alertsFailed != true, Date().timeIntervalSince1970 * 1000 - c.fetchedAt < 600_000 { f = c }
             else { f = try await store.refresh(p) }
             if place?.id == p.id { forecast = f }
             error = nil
             // The banner shows these, so only mark them seen.
-            Notifier.newAlerts(f.alerts, notify: false)
+            if f.alertsFailed != true { Notifier.newAlerts(f.alerts, notify: false) }
             WidgetCenter.shared.reloadAllTimelines()
         } catch {
             self.error = "Couldn't update. Showing the last forecast."

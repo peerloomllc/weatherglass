@@ -5,13 +5,16 @@ import Foundation
 
 let userAgent = "Weatherglass/0.1 (github.com/peerloomllc/weatherglass)"
 
+struct HttpError: Error { let code: Int }
+
 enum Net {
     static func get(_ url: String, accept: String = "application/json") async throws -> Data {
         var req = URLRequest(url: URL(string: url)!, timeoutInterval: 15)
         req.setValue(userAgent, forHTTPHeaderField: "User-Agent")
         req.setValue(accept, forHTTPHeaderField: "Accept")
         let (data, resp) = try await URLSession.shared.data(for: req)
-        guard let http = resp as? HTTPURLResponse, (200..<300).contains(http.statusCode) else { throw URLError(.badServerResponse) }
+        guard let http = resp as? HTTPURLResponse else { throw URLError(.badServerResponse) }
+        guard (200..<300).contains(http.statusCode) else { throw HttpError(code: http.statusCode) }
         return data
     }
 }
@@ -112,11 +115,15 @@ enum Nws {
     /// Rough box around the US states and Puerto Rico. Places outside it are never sent to the NWS.
     static func covers(_ lat: Double, _ lon: Double) -> Bool { (17.0...72.0).contains(lat) && (-180.0 ... -64.0).contains(lon) }
 
-    static func fetch(_ lat: Double, _ lon: Double) async -> [Alert] {
+    /// Throws when the check fails.
+    static func fetch(_ lat: Double, _ lon: Double) async throws -> [Alert] {
         guard covers(lat, lon) else { return [] }
         let url = String(format: "https://api.weather.gov/alerts/active?point=%.4f,%.4f", lat, lon)
-        guard let data = try? await Net.get(url, accept: "application/geo+json"),
-              let r = try? JSONDecoder().decode(Resp.self, from: data) else { return [] }
+        let data: Data
+        do { data = try await Net.get(url, accept: "application/geo+json") }
+        // Inside our box but outside the US: the NWS answers 400 "out of bounds".
+        catch let e as HttpError where e.code == 400 { return [] }
+        let r = try JSONDecoder().decode(Resp.self, from: data)
         let rank = ["Extreme": 0, "Severe": 1, "Moderate": 2, "Minor": 3]
         return r.features.map { f in
             let p = f.properties
