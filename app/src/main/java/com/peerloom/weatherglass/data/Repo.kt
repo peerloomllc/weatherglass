@@ -13,8 +13,10 @@ class Repo(context: Context) {
 
     suspend fun refresh(place: Place): Forecast = withContext(Dispatchers.IO) {
         val f = OpenMeteo.fetch(place)
-        val alerts = if (prefs.settings.alerts) runCatching { Nws.fetch(place.lat, place.lon) }.getOrDefault(emptyList()) else emptyList()
-        f.copy(alerts = alerts).also {
+        val checked = if (prefs.settings.alerts) runCatching { Nws.fetch(place.lat, place.lon) } else Result.success(emptyList())
+        // A failed check says nothing about the warnings we have, so keep them.
+        val alerts = checked.getOrElse { activeAlerts(cache.load(place)?.alerts.orEmpty()) }
+        f.copy(alerts = alerts, alertsFailed = checked.isFailure).also {
             cache.save(it)
             if (place == prefs.selectedPlace()) Share.onNewForecast(app, it)
         }

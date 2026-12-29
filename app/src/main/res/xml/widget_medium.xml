@@ -6,7 +6,7 @@
     android:targetCellHeight="2"
     android:resizeMode="horizontal|vertical"
     android:widgetCategory="home_screen"
-    android:updatePeriodMillis="0"
+    android:updatePeriodMillis="3600000"
     android:initialLayout="@layout/glance_default_loading_layout"
     android:configure="com.peerloom.weatherglass.widget.WidgetConfigActivity"
     android:widgetFeatures="reconfigurable"

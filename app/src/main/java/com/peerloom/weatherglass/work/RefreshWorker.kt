@@ -39,11 +39,11 @@ class RefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorke
     override suspend fun doWork(): Result {
         val repo = Repo(applicationContext)
         val place = repo.prefs.selectedPlace() ?: return Result.success()
-        if (place.isCurrent && place.lat == 0.0 && place.lon == 0.0) return Result.success()
+        if (!place.located) return Result.success()
         val s = repo.prefs.settings
         val f = repo.refreshIfStale(place, (if (s.rainSoonAlert) 12 else 20) * 60_000L) ?: return Result.retry()
         Widgets.updateAll(applicationContext)
-        if (s.alerts) notifyNew(repo, f.alerts.filter { alertKind(it.event) !in s.mutedKinds })
+        if (s.alerts && !f.alertsFailed) notifyNew(repo, f.alerts.filter { alertKind(it.event) !in s.mutedKinds })
         yourAlerts(repo, f, s)
         return Result.success()
     }

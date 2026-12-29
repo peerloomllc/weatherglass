@@ -13,7 +13,7 @@ class Cache(context: Context) {
 
     fun load(place: Place): Forecast? = runCatching {
         json.decodeFromString(Forecast.serializer(), file(place).readText())
-    }.getOrNull()
+    }.getOrNull()?.takeIf { it.place.located }
 
     fun save(f: Forecast) {
         val tmp = File(dir, "tmp.json")

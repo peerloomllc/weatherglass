@@ -2,7 +2,14 @@ package com.peerloom.weatherglass
 
 import com.peerloom.weatherglass.data.Condition
 import java.time.LocalDate
+import com.peerloom.weatherglass.data.Alert
+import com.peerloom.weatherglass.data.MapWeather
 import com.peerloom.weatherglass.data.Nws
+import com.peerloom.weatherglass.data.activeAlerts
+import com.peerloom.weatherglass.data.ageLabel
+import com.peerloom.weatherglass.data.nowWeather
+import com.peerloom.weatherglass.data.oldAge
+import com.peerloom.weatherglass.data.todayOf
 import com.peerloom.weatherglass.data.AlertKind
 import com.peerloom.weatherglass.data.alertKind
 import com.peerloom.weatherglass.data.OpenMeteo
@@ -31,6 +38,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDateTime
+import java.util.Locale
 
 class WeatherTest {
     private fun res(name: String) = javaClass.classLoader!!.getResource(name)!!.readText()
@@ -170,6 +178,76 @@ class WeatherTest {
         assertNull(rainSoon(wet, now, ms, 0L)) // already raining
         val later = forecast(emptyList(), listOf("2026-11-25T14:00" to 0.0, "2026-11-25T15:30" to 0.5))
         assertNull(rainSoon(later, now, ms, 0L)) // more than an hour away
+    }
+
+    @Test
+    fun addressesAreTheSameInEveryLanguage() {
+        val before = Locale.getDefault()
+        try {
+            for (tag in listOf("en-US", "de-DE", "fr-FR", "ar-EG", "fa-IR")) {
+                Locale.setDefault(Locale.forLanguageTag(tag))
+                assertEquals(tag, "https://api.weather.gov/alerts/active?point=40.7128,-74.0060", Nws.alertsUrl(40.7128, -74.006))
+                assertTrue(tag, MapWeather.url(listOf(40.7128 to -74.006, 1.5 to 2.25)).contains("?latitude=40.713,1.500&longitude=-74.006,2.250&"))
+            }
+        } finally {
+            Locale.setDefault(before)
+        }
+    }
+
+    // Saved at 18:00 place time (UTC-5): 5 degrees then, 2 at 23:00, -3 at 07:00 the next day.
+    private val savedAt = java.time.Instant.parse("2026-11-25T23:00:00Z").toEpochMilli()
+    private val saved = forecast(listOf("2026-11-25T18:00" to 5.0, "2026-11-25T23:00" to 2.0, "2026-11-26T07:00" to -3.0)).copy(
+        fetchedAt = savedAt, utcOffsetSeconds = -18000,
+        days = listOf(Day("2026-11-25", 3, 9.0, 1.0, 0, "", "", 0.0), Day("2026-11-26", 0, 12.0, -3.0, 0, "", "", 0.0)),
+    )
+    private fun after(hours: Int, minutes: Int = 0) = savedAt + (hours * 60 + minutes) * 60_000L
+
+    @Test
+    fun nowComesFromTheHourlyForecastOnceTheReadingIsOld() {
+        val fresh = nowWeather(saved.copy(current = saved.current.copy(tempC = 5.4)), after(0, 59))!!
+        assertEquals(5.4, fresh.tempC, 0.01)
+        assertEquals(50, fresh.reading!!.humidity)
+        val night = nowWeather(saved, after(5, 40))!! // 23:40
+        assertEquals(2.0, night.tempC, 0.01)
+        assertNull(night.reading) // no wind, humidity or feels like from hours ago
+        assertEquals(-3.0, nowWeather(saved, after(13))!!.tempC, 0.01) // 07:00
+        assertNull(nowWeather(saved, after(60))) // the hourly forecast has run out
+    }
+
+    @Test
+    fun todayFollowsThePlacesDate() {
+        assertEquals("2026-11-25", todayOf(saved, after(5, 59))!!.date)
+        assertEquals("2026-11-26", todayOf(saved, after(6))!!.date) // midnight there
+        assertNull(todayOf(saved, after(72)))
+    }
+
+    @Test
+    fun ageShowsAfterTwoHours() {
+        assertNull(oldAge(saved, after(2)))
+        assertEquals("2 hr ago", oldAge(saved, after(2, 1)))
+        assertEquals("1 day ago", oldAge(saved, after(30)))
+        assertEquals("3 days ago", oldAge(saved, after(80)))
+        assertEquals("just now", ageLabel(savedAt, savedAt))
+    }
+
+    @Test
+    fun endedWarningsAreHidden() {
+        fun alert(id: String, ends: String?) = Alert(id, "Tornado Warning", "", "Extreme", ends)
+        val now = java.time.Instant.parse("2026-11-25T23:00:00Z").toEpochMilli()
+        val list = listOf(
+            alert("ended", "2026-11-25T17:59:00-05:00"),
+            alert("active", "2026-11-25T18:01:00-05:00"),
+            alert("no end", null),
+            alert("unreadable", "soon"),
+        )
+        assertEquals(listOf("active", "no end", "unreadable"), activeAlerts(list, now).map { it.id })
+    }
+
+    @Test
+    fun myLocationNeedsAFix() {
+        assertFalse(Place("My location", 0.0, 0.0, isCurrent = true).located)
+        assertTrue(Place("My location", 52.5, 13.4, isCurrent = true).located)
+        assertTrue(Place("Null Island", 0.0, 0.0).located)
     }
 
     @Test

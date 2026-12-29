@@ -56,9 +56,13 @@ import com.peerloom.weatherglass.data.Settings
 import com.peerloom.weatherglass.data.conditionLabel
 import com.peerloom.weatherglass.data.dayLabel
 import com.peerloom.weatherglass.data.hourLabel
+import com.peerloom.weatherglass.data.NowWeather
+import com.peerloom.weatherglass.data.nowWeather
+import com.peerloom.weatherglass.data.oldAge
 import com.peerloom.weatherglass.data.parseLocal
 import com.peerloom.weatherglass.data.placeNow
 import com.peerloom.weatherglass.data.tempText
+import com.peerloom.weatherglass.data.todayOf
 import com.peerloom.weatherglass.skin.Font
 import com.peerloom.weatherglass.skin.Palette
 import com.peerloom.weatherglass.skin.Skin
@@ -115,7 +119,11 @@ object Widgets {
     }
 }
 
-internal class WData(val forecast: Forecast?, val settings: Settings, val skin: Skin, val p: Palette)
+internal class WData(val forecast: Forecast?, val settings: Settings, val skin: Skin, val p: Palette) {
+    val now = forecast?.let { nowWeather(it) }
+    val today = forecast?.let { todayOf(it) }
+    val age = forecast?.let { oldAge(it) }
+}
 
 private fun load(context: Context): WData {
     val prefs = Prefs(context)
@@ -184,11 +192,11 @@ private fun Body(context: Context, d: WData, parts: Set<Part>) {
             Clock(context, d, clock, date, if (size.width < 200.dp) 36 else 44)
             Spacer(GlanceModifier.height(6.dp))
         }
-        if (f == null) {
-            Txt(d, "Open Weatherglass to set a place", 13.sp, subtle = true)
+        if (f == null || d.now == null) {
+            Txt(d, if (f == null) "Open Weatherglass to set a place" else "Open Weatherglass to update", 13.sp, subtle = true)
             return@Column
         }
-        NowRow(context, d, f, parts)
+        NowRow(context, d, f, d.now, parts)
         if (showHours) {
             Spacer(GlanceModifier.height(8.dp))
             HoursRow(context, d, f, if (size.width < 200.dp) 3 else 5, Part.RAIN in parts)
@@ -211,11 +219,11 @@ private fun Wide(context: Context, d: WData, f: Forecast?, parts: Set<Part>) {
         Column(GlanceModifier.defaultWeight(), horizontalAlignment = Alignment.Start) {
             Clock(context, d, Part.CLOCK in parts, Part.DATE in parts, if (roomy) 34 else 28, ampm = true)
         }
-        if (f == null) {
+        val c = d.now
+        if (f == null || c == null) {
             Txt(d, "Open Weatherglass", 13.sp, subtle = true)
             return@Row
         }
-        val c = f.current
         Column(GlanceModifier.defaultWeight(), horizontalAlignment = Alignment.CenterHorizontally) {
             // Big enough (40dp and up) to show skins' full pictures, like the die
             // in Tabletop dice, rather than their small plain symbols.
@@ -223,7 +231,7 @@ private fun Wide(context: Context, d: WData, f: Forecast?, parts: Set<Part>) {
             Txt(d, label(d, conditionLabel(c.code, c.isDay)), 12.sp, subtle = true)
         }
         Column(GlanceModifier.defaultWeight(), horizontalAlignment = Alignment.End) {
-            val today = f.days.firstOrNull()
+            val today = d.today
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Txt(d, tempText(c.tempC, d.settings.tempUnit), if (roomy) 32.sp else 26.sp)
                 if (today != null && Part.HIGH_LOW in parts) {
@@ -234,7 +242,8 @@ private fun Wide(context: Context, d: WData, f: Forecast?, parts: Set<Part>) {
                     }
                 }
             }
-            if (Part.PLACE in parts) Txt(d, f.place.name, 12.sp, subtle = true)
+            val sub = listOfNotNull(d.age, f.place.name.takeIf { Part.PLACE in parts }).joinToString("  ·  ")
+            if (sub.isNotEmpty()) Txt(d, sub, 12.sp, subtle = true)
         }
     }
 }
@@ -246,7 +255,8 @@ private fun Compact(context: Context, d: WData, f: Forecast?, parts: Set<Part>) 
     val narrow = LocalSize.current.width < 140.dp
     val sub = f?.let {
         listOfNotNull(
-            it.days.firstOrNull()?.takeIf { Part.HIGH_LOW in parts }?.let { t -> "${tempText(t.maxC, d.settings.tempUnit)} / ${tempText(t.minC, d.settings.tempUnit)}" },
+            d.age,
+            d.today?.takeIf { Part.HIGH_LOW in parts }?.let { t -> "${tempText(t.maxC, d.settings.tempUnit)} / ${tempText(t.minC, d.settings.tempUnit)}" },
             it.place.name.takeIf { Part.PLACE in parts },
         ).joinToString("  ·  ")
     } ?: ""
@@ -255,16 +265,17 @@ private fun Compact(context: Context, d: WData, f: Forecast?, parts: Set<Part>) 
             Clock(context, d, Part.CLOCK in parts, Part.DATE in parts, 30)
             Spacer(GlanceModifier.width(12.dp))
         }
-        if (f == null) {
+        val c = d.now
+        if (f == null || c == null) {
             Txt(d, "Open Weatherglass", 13.sp, subtle = true)
             return@Row
         }
         Column(GlanceModifier.defaultWeight()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(context, d, f.current.code, f.current.isDay, if (narrow) 26.dp else 36.dp)
+                Icon(context, d, c.code, c.isDay, if (narrow) 26.dp else 36.dp)
                 Spacer(GlanceModifier.width(if (narrow) 4.dp else 8.dp))
                 Column {
-                    Txt(d, tempText(f.current.tempC, d.settings.tempUnit), if (narrow) 22.sp else 26.sp)
+                    Txt(d, tempText(c.tempC, d.settings.tempUnit), if (narrow) 22.sp else 26.sp)
                     if (!narrow && sub.isNotEmpty()) Txt(d, sub, 12.sp, subtle = true)
                 }
             }
@@ -311,9 +322,8 @@ private fun Clock(context: Context, d: WData, time: Boolean, date: Boolean, time
 }
 
 @Composable
-private fun NowRow(context: Context, d: WData, f: Forecast, parts: Set<Part>) {
-    val c = f.current
-    val today = f.days.firstOrNull()
+private fun NowRow(context: Context, d: WData, f: Forecast, c: NowWeather, parts: Set<Part>) {
+    val today = d.today
     Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Icon(context, d, c.code, c.isDay, 44.dp)
         Spacer(GlanceModifier.width(10.dp))
@@ -322,6 +332,7 @@ private fun NowRow(context: Context, d: WData, f: Forecast, parts: Set<Part>) {
         Column(GlanceModifier.defaultWeight()) {
             Txt(d, label(d, conditionLabel(c.code, c.isDay)), 14.sp, bold = true)
             val sub = listOfNotNull(
+                d.age,
                 today?.takeIf { Part.HIGH_LOW in parts }?.let { "H ${tempText(it.maxC, d.settings.tempUnit)}  L ${tempText(it.minC, d.settings.tempUnit)}" },
                 today?.takeIf { Part.RAIN in parts && it.rainChance >= 20 }?.let { "Rain ${it.rainChance}%" },
                 f.place.name.takeIf { Part.PLACE in parts },

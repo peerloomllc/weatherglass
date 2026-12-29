@@ -68,8 +68,10 @@ struct ForecastView: View {
                     }.accessibilityLabel("Settings")
                 }
                 if let f = model.forecast {
+                    if let age = oldAge(f) { T("Updated \(age)", 14, color: look.subtle) }
+                    if f.alertsFailed == true { T("Could not check for warnings", 14, .medium) }
                     Now(f: f, s: model.settings, opens: model.opens)
-                    ForEach(f.alerts) { AlertBanner(alert: $0) }
+                    ForEach(activeAlerts(f.alerts)) { AlertBanner(alert: $0) }
                     if let e = model.error { T(e, 13, color: look.subtle) }
                     Hourly(f: f, s: model.settings)
                     Daily(f: f, s: model.settings)
@@ -99,15 +101,18 @@ private struct Now: View {
     var s: Settings
     var opens: Int
     var body: some View {
-        let c = f.current
         VStack(spacing: 4) {
-            OpeningIcon(code: c.code, isDay: c.isDay, size: 120, playKey: opens, enabled: s.animate)
-            // The number is centered; the degree sign hangs off its right side.
-            Text("\(temp(c.tempC, s.tempUnit))").font(look.font(84, .light)).foregroundStyle(look.text)
-                .overlay(alignment: .topTrailing) { Text("°").font(look.font(84, .light)).foregroundStyle(look.text).offset(x: 34) }
-            T(look.label(conditionLabel(c.code, isDay: c.isDay)), 18)
-            if let d = f.days.first {
-                T("Feels like \(tempText(c.feelsC, s.tempUnit))  ·  H \(tempText(d.maxC, s.tempUnit))  L \(tempText(d.minC, s.tempUnit))", 14, color: look.subtle)
+            if let c = nowWeather(f) {
+                OpeningIcon(code: c.code, isDay: c.isDay, size: 120, playKey: opens, enabled: s.animate)
+                // The number is centered; the degree sign hangs off its right side.
+                Text("\(temp(c.tempC, s.tempUnit))").font(look.font(84, .light)).foregroundStyle(look.text)
+                    .overlay(alignment: .topTrailing) { Text("°").font(look.font(84, .light)).foregroundStyle(look.text).offset(x: 34) }
+                T(look.label(conditionLabel(c.code, isDay: c.isDay)), 18)
+                let line = [c.reading.map { "Feels like \(tempText($0.feelsC, s.tempUnit))" },
+                            todayOf(f).map { "H \(tempText($0.maxC, s.tempUnit))  L \(tempText($0.minC, s.tempUnit))" }]
+                T(line.compactMap { $0 }.joined(separator: "  ·  "), 14, color: look.subtle)
+            } else {
+                T("This forecast is too old. Pull down to update.", 16).multilineTextAlignment(.center)
             }
         }
         .frame(maxWidth: .infinity).padding(.vertical, 8)
@@ -139,7 +144,7 @@ private struct Hourly: View {
     var body: some View {
         let now = dayString(placeNow(f.utcOffsetSeconds)) + "T" + String(format: "%02d", Calendar(identifier: .gregorian).dateComponents(in: TimeZone(identifier: "UTC")!, from: placeNow(f.utcOffsetSeconds)).hour ?? 0)
         let hours = f.hours.filter { String($0.time.prefix(13)) >= now }
-        CardBox {
+        if !hours.isEmpty { CardBox {
             VStack(alignment: .leading, spacing: 12) {
                 T(look.label("Next 48 hours"), 13, color: look.subtle)
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -155,7 +160,7 @@ private struct Hourly: View {
                     }
                 }
             }
-        }
+        } }
     }
 }
 
@@ -214,11 +219,12 @@ private struct Details: View {
     var f: Forecast
     var s: Settings
     var body: some View {
-        let c = f.current
-        var cells: [(String, String)] = [("Wind", "\(windText(c.windKmh, s.windUnit)) \(compass(c.windDir))"), ("Humidity", "\(c.humidity)%")]
-        if let d = f.days.first {
-            let rain = f.hours.filter { $0.time.hasPrefix(d.date) }.reduce(0) { $0 + $1.rainMm }
-            cells += [("UV index", "\(Int(d.uvMax.rounded())) \(uvWord(d.uvMax))"), ("Rain today", rainText(rain, s.tempUnit))]
+        var cells: [(String, String)] = []
+        if let c = nowWeather(f)?.reading { cells = [("Wind", "\(windText(c.windKmh, s.windUnit)) \(compass(c.windDir))"), ("Humidity", "\(c.humidity)%")] }
+        if let d = todayOf(f) {
+            let hours = f.hours.filter { $0.time.hasPrefix(d.date) }
+            cells.append(("UV index", "\(Int(d.uvMax.rounded())) \(uvWord(d.uvMax))"))
+            if !hours.isEmpty { cells.append(("Rain today", rainText(hours.reduce(0) { $0 + $1.rainMm }, s.tempUnit))) }
             if !d.sunrise.isEmpty { cells.append(("Sunrise", clockLabel(d.sunrise, use24h: s.use24h))) }
             if !d.sunset.isEmpty { cells.append(("Sunset", clockLabel(d.sunset, use24h: s.use24h))) }
             if let a = parseLocal(d.sunrise), let b = parseLocal(d.sunset) {

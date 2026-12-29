@@ -42,14 +42,14 @@ struct WidgetView: View {
     var body: some View {
         let look = Look.current(entry.settings, dark: scheme == .dark)
         Group {
-            if let f = entry.forecast {
+            if let f = entry.forecast, let c = nowWeather(f) {
                 switch family {
-                case .accessoryInline: Inline(f: f, s: entry.settings)
-                case .accessoryCircular: Circular(f: f, s: entry.settings)
-                case .accessoryRectangular: Rectangular(f: f, s: entry.settings)
-                case .systemSmall: Small(f: f, s: entry.settings)
-                case .systemMedium: Medium(f: f, s: entry.settings)
-                default: Large(f: f, s: entry.settings)
+                case .accessoryInline: Inline(f: f, c: c, s: entry.settings)
+                case .accessoryCircular: Circular(c: c, s: entry.settings)
+                case .accessoryRectangular: Rectangular(f: f, c: c, s: entry.settings)
+                case .systemSmall: Small(f: f, c: c, s: entry.settings)
+                case .systemMedium: Medium(f: f, c: c, s: entry.settings)
+                default: Large(f: f, c: c, s: entry.settings)
                 }
             } else {
                 Text("Open Weatherglass").font(look.font(13)).foregroundStyle(look.subtle)
@@ -65,9 +65,9 @@ struct WidgetView: View {
 private struct Small: View {
     @Environment(\.look) var look
     var f: Forecast
+    var c: NowWeather
     var s: Settings
     var body: some View {
-        let c = f.current
         VStack(alignment: .leading, spacing: 2) {
             HStack {
                 T(f.place.name, 13, .medium).lineLimit(1)
@@ -80,7 +80,8 @@ private struct Small: View {
             }
             Spacer(minLength: 0)
             T(look.label(conditionLabel(c.code, isDay: c.isDay)), 13, color: look.subtle).lineLimit(1)
-            if let d = f.days.first { T("H \(tempText(d.maxC, s.tempUnit))  L \(tempText(d.minC, s.tempUnit))", 13, color: look.subtle) }
+            if let d = todayOf(f) { T("H \(tempText(d.maxC, s.tempUnit))  L \(tempText(d.minC, s.tempUnit))", 13, color: look.subtle) }
+            if let age = oldAge(f) { T(age, 12, color: look.subtle).lineLimit(1) }
         }
     }
 }
@@ -88,11 +89,12 @@ private struct Small: View {
 private struct Medium: View {
     @Environment(\.look) var look
     var f: Forecast
+    var c: NowWeather
     var s: Settings
     var body: some View {
         VStack(spacing: 8) {
             HStack(alignment: .top) {
-                Small(f: f, s: s).frame(maxWidth: 140)
+                Small(f: f, c: c, s: s).frame(maxWidth: 140)
                 Spacer(minLength: 8)
                 NextHours(f: f, s: s, count: 4)
             }
@@ -103,11 +105,12 @@ private struct Medium: View {
 private struct Large: View {
     @Environment(\.look) var look
     var f: Forecast
+    var c: NowWeather
     var s: Settings
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .top) {
-                Small(f: f, s: s).frame(maxWidth: 150, maxHeight: 120)
+                Small(f: f, c: c, s: s).frame(maxWidth: 150, maxHeight: 120)
                 Spacer(minLength: 8)
                 NextHours(f: f, s: s, count: 4)
             }
@@ -151,22 +154,23 @@ private struct NextHours: View {
 
 private struct Inline: View {
     var f: Forecast
+    var c: NowWeather
     var s: Settings
     var body: some View {
-        Label("\(tempText(f.current.tempC, s.tempUnit)) \(conditionLabel(f.current.code, isDay: f.current.isDay))",
-              systemImage: Skins.symbol(code: f.current.code, isDay: f.current.isDay))
+        Label("\(tempText(c.tempC, s.tempUnit)) \(conditionLabel(c.code, isDay: c.isDay))" + (oldAge(f).map { " · \($0)" } ?? ""),
+              systemImage: Skins.symbol(code: c.code, isDay: c.isDay))
     }
 }
 
 private struct Circular: View {
-    var f: Forecast
+    var c: NowWeather
     var s: Settings
     var body: some View {
         ZStack {
             AccessoryWidgetBackground()
             VStack(spacing: 0) {
-                Image(systemName: Skins.symbol(code: f.current.code, isDay: f.current.isDay)).font(.system(size: 16))
-                Text(tempText(f.current.tempC, s.tempUnit)).font(.system(size: 16, weight: .medium))
+                Image(systemName: Skins.symbol(code: c.code, isDay: c.isDay)).font(.system(size: 16))
+                Text(tempText(c.tempC, s.tempUnit)).font(.system(size: 16, weight: .medium))
             }
         }
     }
@@ -174,9 +178,9 @@ private struct Circular: View {
 
 private struct Rectangular: View {
     var f: Forecast
+    var c: NowWeather
     var s: Settings
     var body: some View {
-        let c = f.current
         VStack(alignment: .leading, spacing: 1) {
             HStack(spacing: 4) {
                 Image(systemName: Skins.symbol(code: c.code, isDay: c.isDay))
@@ -184,7 +188,8 @@ private struct Rectangular: View {
                 Text(f.place.name).font(.system(size: 13)).lineLimit(1)
             }
             Text(conditionLabel(c.code, isDay: c.isDay)).font(.system(size: 13))
-            if let d = f.days.first { Text("H \(tempText(d.maxC, s.tempUnit))  L \(tempText(d.minC, s.tempUnit))").font(.system(size: 13)) }
+            let hl = todayOf(f).map { "H \(tempText($0.maxC, s.tempUnit))  L \(tempText($0.minC, s.tempUnit))" }
+            Text([oldAge(f), hl].compactMap { $0 }.joined(separator: " · ")).font(.system(size: 13)).lineLimit(1)
         }
     }
 }

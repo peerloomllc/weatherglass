@@ -14,7 +14,10 @@ data class Place(
     // The "My location" entry. Its lat/lon is the last fix we got while the
     // app was open. Background refreshes reuse it and never ask for location.
     val isCurrent: Boolean = false,
-)
+) {
+    /** False for "My location" until the phone has found where it is. */
+    val located get() = !(isCurrent && lat == 0.0 && lon == 0.0)
+}
 
 @Serializable
 data class Current(
@@ -75,4 +78,6 @@ data class Forecast(
     val days: List<Day>,
     val quarters: List<Quarter>,
     val alerts: List<Alert> = emptyList(),
+    /** The last check for warnings failed, so [alerts] holds the ones from before. */
+    val alertsFailed: Boolean = false,
 )

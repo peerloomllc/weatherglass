@@ -68,6 +68,8 @@ struct Forecast: Codable {
     var days: [Day]
     var quarters: [Quarter]
     var alerts: [Alert] = []
+    /// True when the last check for warnings failed, so `alerts` holds the ones from before.
+    var alertsFailed: Bool?
 }
 
 enum TempUnit: String, Codable, CaseIterable { case F, C }

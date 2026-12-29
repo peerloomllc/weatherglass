@@ -5,6 +5,7 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import java.io.File
+import java.util.Locale
 import kotlin.math.cos
 
 // The map screen's weather: rain for the next 12 hours and sunshine for the
@@ -46,8 +47,8 @@ object MapWeather {
     }
 
     fun url(pts: List<Pair<Double, Double>>): String =
-        "https://api.open-meteo.com/v1/forecast?latitude=" + pts.joinToString(",") { "%.3f".format(it.first) } +
-            "&longitude=" + pts.joinToString(",") { "%.3f".format(it.second) } +
+        "https://api.open-meteo.com/v1/forecast?latitude=" + pts.joinToString(",") { "%.3f".format(Locale.US, it.first) } +
+            "&longitude=" + pts.joinToString(",") { "%.3f".format(Locale.US, it.second) } +
             "&hourly=precipitation&daily=sunshine_duration&forecast_hours=12&forecast_days=3&timezone=auto"
 
     fun parse(body: String, lat0: Double, lon0: Double, nowMillis: Long, n: Int = N, span: Double = SPAN): MapGrid {
