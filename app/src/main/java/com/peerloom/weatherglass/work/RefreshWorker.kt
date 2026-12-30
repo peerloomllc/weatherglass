@@ -20,6 +20,7 @@ import com.peerloom.weatherglass.R
 import com.peerloom.weatherglass.data.Alert
 import com.peerloom.weatherglass.data.alertKind
 import com.peerloom.weatherglass.data.Forecast
+import com.peerloom.weatherglass.data.Nws
 import com.peerloom.weatherglass.data.Place
 import com.peerloom.weatherglass.data.Prefs
 import com.peerloom.weatherglass.data.Repo
@@ -54,6 +55,7 @@ class RefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorke
                     .forEach { a -> new.getOrPut(a.key) { a to mutableListOf() }.second += p }
             }
             new.values.forEach { (a, where) -> notifyWarning(a, where) }
+            new.values.minByOrNull { (a, _) -> Nws.severityRank(a.severity) }?.let { (a, where) -> notifyWarning(a, where, bundle = true) }
         }
         if (f != null) yourAlerts(repo, f, s)
         return if (selected != null && f == null) Result.retry() else Result.success()
@@ -94,11 +96,15 @@ class RefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorke
         NotificationManagerCompat.from(ctx).notify(id, n)
     }
 
-    /** One official warning. A tap opens the (first) place it is for. */
-    private fun notifyWarning(a: Alert, places: List<Place>) {
+    /**
+     * One official warning. A tap opens the (first) place it is for. Android
+     * shows several as one bundle: a tap on [bundle] opens this place too and
+     * leaves the others there.
+     */
+    private fun notifyWarning(a: Alert, places: List<Place>, bundle: Boolean = false) {
         val ctx = applicationContext
         if (ctx.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
-        val id = a.key.hashCode()
+        val id = if (bundle) CHANNEL.hashCode() else a.key.hashCode()
         val where = places.joinToString(", ") { it.name }
         val open = PendingIntent.getActivity(
             ctx, id,
@@ -112,9 +118,11 @@ class RefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorke
             .setContentText(where)
             .setStyle(NotificationCompat.BigTextStyle().bigText("$where\n${a.headline}"))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setGroup(a.key) // Android bundles them otherwise, and a tap on the bundle opens no place
+            .setGroup(CHANNEL)
+            .setGroupSummary(bundle)
+            .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
             .setContentIntent(open)
-            .setAutoCancel(true)
+            .setAutoCancel(!bundle)
             .build()
         NotificationManagerCompat.from(ctx).notify(id, n)
     }
