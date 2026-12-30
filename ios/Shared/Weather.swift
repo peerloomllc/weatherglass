@@ -24,7 +24,7 @@ enum OpenMeteo {
         "https://api.open-meteo.com/v1/forecast?latitude=\(lat)&longitude=\(lon)" +
             "&current=temperature_2m,apparent_temperature,relative_humidity_2m,is_day,weather_code,wind_speed_10m,wind_direction_10m" +
             "&hourly=temperature_2m,precipitation_probability,precipitation,weather_code,is_day" +
-            "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset,uv_index_max,sunshine_duration" +
+            "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset,uv_index_max,sunshine_duration,precipitation_sum" +
             "&minutely_15=precipitation&forecast_days=10&forecast_hours=48&forecast_minutely_15=12&timezone=auto"
     }
 
@@ -48,7 +48,8 @@ enum OpenMeteo {
             days: d.time.indices.map { i in
                 Day(date: d.time[i], code: d.weather_code[i] ?? 3, maxC: d.temperature_2m_max[i] ?? 0, minC: d.temperature_2m_min[i] ?? 0,
                     rainChance: d.precipitation_probability_max[i] ?? 0, sunrise: d.sunrise[i] ?? "", sunset: d.sunset[i] ?? "",
-                    uvMax: d.uv_index_max[i] ?? 0, sunHours: ((d.sunshine_duration?[safe: i] ?? nil) ?? 0) / 3600)
+                    uvMax: d.uv_index_max[i] ?? 0, sunHours: ((d.sunshine_duration?[safe: i] ?? nil) ?? 0) / 3600,
+                    rainMm: d.precipitation_sum?[safe: i] ?? nil)
             },
             quarters: r.minutely_15.map { m in m.time.indices.map { Quarter(time: m.time[$0], rainMm: m.precipitation[$0] ?? 0) } } ?? []
         )
@@ -96,6 +97,7 @@ enum OpenMeteo {
         var sunset: [String?]
         var uv_index_max: [Double?]
         var sunshine_duration: [Double?]?
+        var precipitation_sum: [Double?]?
     }
     private struct Minutely: Decodable {
         var time: [String]

@@ -12,7 +12,13 @@ struct T: View {
     init(_ text: String, _ size: CGFloat = 15, _ weight: Font.Weight = .regular, color: Color? = nil) {
         self.text = text; self.size = size; self.weight = weight; self.color = color
     }
-    var body: some View { Text(text).font(look.font(size, weight)).foregroundStyle(color ?? look.text) }
+    var body: some View {
+        let words = text.split(whereSeparator: \.isWhitespace).count
+        let t = Text(text).font(look.font(size, weight)).foregroundStyle(color ?? look.text)
+        // Very large short text: one line per word at most, and a word wider
+        // than the screen gets smaller instead of breaking in two.
+        if look.bigText && words <= 4 { t.lineLimit(max(words, 1)).minimumScaleFactor(0.4) } else { t }
+    }
 }
 
 struct CardBox<Content: View>: View {

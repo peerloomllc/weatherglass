@@ -151,6 +151,9 @@ func todayOf(_ f: Forecast, now: Date = Date()) -> Day? {
     return f.days.first { $0.date == today }
 }
 
+/// Rain for the whole of today at the place, or nil when the saved forecast has no total for it.
+func rainToday(_ f: Forecast, now: Date = Date()) -> Double? { todayOf(f, now: now)?.rainMm }
+
 /// Warnings that have not ended. One without a readable end time stays.
 func activeAlerts(_ alerts: [Alert], now: Date = Date()) -> [Alert] {
     let iso = ISO8601DateFormatter()

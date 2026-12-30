@@ -15,7 +15,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,6 +27,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
@@ -48,8 +48,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.peerloom.weatherglass.R
@@ -90,7 +95,7 @@ fun PlacesSheet(
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(look.skin.corner.dp.coerceAtMost(16.dp)))
                     .background(if (i == state.selected) look.card else Color.Transparent)
-                    .clickable { onSelect(i) }.padding(start = 14.dp, top = 4.dp, bottom = 4.dp),
+                    .tap { onSelect(i) }.semantics { selected = i == state.selected }.padding(start = 14.dp, top = 4.dp, bottom = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (p.isCurrent) {
@@ -124,9 +129,16 @@ fun PlacesSheet(
             },
         )
         if (state.searching) T("Searching…", 14.sp, look.subtle)
-        if (!state.searching && query.trim().length >= 2 && state.searchResults.isEmpty()) T("No matching places", 14.sp, look.subtle)
+        if (!state.searching && query.trim().length >= 2 && state.searchResults.isEmpty()) {
+            if (state.searchFailed) {
+                Spacer(Modifier.height(8.dp))
+                Message("Could not search. Check your connection.", "Try again" to { onSearch(query) })
+            } else {
+                T("No matching places", 14.sp, look.subtle)
+            }
+        }
         state.searchResults.forEach { p ->
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { onAdd(p) }.padding(horizontal = 14.dp, vertical = 10.dp)) {
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).tap { onAdd(p) }.padding(horizontal = 14.dp, vertical = 10.dp)) {
                 T(p.name, 17.sp)
                 if (p.region.isNotEmpty()) T(p.region, 13.sp, look.subtle)
             }
@@ -146,7 +158,7 @@ fun SettingsSheet(settings: Settings, onDismiss: () -> Unit, onChange: (Settings
         val daily = settings.skin == Skins.DAILY
         Section("Skin", if (daily) "Daily: ${current.name}" else current.name, openSection == "skin", { toggle("skin") }) {
             T(look.label("New skin every day"), 13.sp, look.subtle)
-            Choice(listOf("On" to true, "Off" to false), daily) { on ->
+            Choice("New skin every day", listOf("On" to true, "Off" to false), daily) { on ->
                 onChange(settings.copy(skin = if (on) Skins.DAILY else current.id))
             }
             T("Picks a different skin each day, for the app and the widgets, and goes through them all before repeating. Picking a skin below turns this off.", 12.sp, look.subtle)
@@ -162,7 +174,7 @@ fun SettingsSheet(settings: Settings, onDismiss: () -> Unit, onChange: (Settings
         }
 
         Section("Opening animation", if (settings.animate) "On" else "Off", openSection == "motion", { toggle("motion") }) {
-            Choice(listOf("On" to true, "Off" to false), settings.animate) { onChange(settings.copy(animate = it)) }
+            Choice("Opening animation", listOf("On" to true, "Off" to false), settings.animate) { onChange(settings.copy(animate = it)) }
             T("Plays once when the app opens, in the skin's own style. Stays off if animations are turned off in Android's settings.", 12.sp, look.subtle)
         }
 
@@ -173,11 +185,11 @@ fun SettingsSheet(settings: Settings, onDismiss: () -> Unit, onChange: (Settings
         ).joinToString("  ·  ")
         Section("Units", units, openSection == "units", { toggle("units") }) {
             T(look.label("Temperature"), 13.sp, look.subtle)
-            Choice(listOf("°F" to TempUnit.F, "°C" to TempUnit.C), settings.tempUnit) { onChange(settings.copy(tempUnit = it)) }
+            Choice("Temperature", listOf("°F" to TempUnit.F, "°C" to TempUnit.C), settings.tempUnit) { onChange(settings.copy(tempUnit = it)) }
             T(look.label("Wind"), 13.sp, look.subtle)
-            Choice(WindUnit.entries.map { it.label to it }, settings.windUnit) { onChange(settings.copy(windUnit = it)) }
+            Choice("Wind", WindUnit.entries.map { it.label to it }, settings.windUnit) { onChange(settings.copy(windUnit = it)) }
             T(look.label("Clock"), 13.sp, look.subtle)
-            Choice(listOf("12 hour" to false, "24 hour" to true), settings.use24h) { onChange(settings.copy(use24h = it)) }
+            Choice("Clock", listOf("12 hour" to false, "24 hour" to true), settings.use24h) { onChange(settings.copy(use24h = it)) }
         }
 
         val on = listOfNotNull(
@@ -187,7 +199,7 @@ fun SettingsSheet(settings: Settings, onDismiss: () -> Unit, onChange: (Settings
         )
         Section("Alerts", on.joinToString("  ·  ").ifEmpty { "Off" }, openSection == "alerts", { toggle("alerts") }) {
             T(look.label("Severe weather (US)"), 13.sp, look.subtle)
-            Choice(listOf("On" to true, "Off" to false), settings.alerts) { onChange(settings.copy(alerts = it)) }
+            Choice("Severe weather", listOf("On" to true, "Off" to false), settings.alerts) { onChange(settings.copy(alerts = it)) }
             T(
                 "Official warnings from the US National Weather Service for all your saved places in the US, at the top of the screen and as a notification. " +
                     "Weatherglass checks about once an hour, or less often while the phone saves battery, so a warning can come late. This does not replace your phone's emergency alerts. " +
@@ -197,13 +209,17 @@ fun SettingsSheet(settings: Settings, onDismiss: () -> Unit, onChange: (Settings
             if (settings.alerts) {
                 T("Notify me about", 12.sp, look.subtle)
                 AlertKind.entries.forEach { k ->
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        T(k.label, 14.sp, modifier = Modifier.weight(1f))
-                        Box(Modifier.width(150.dp)) {
-                            Choice(listOf("On" to true, "Off" to false), k !in settings.mutedKinds) { on ->
-                                onChange(settings.copy(mutedKinds = if (on) settings.mutedKinds - k else settings.mutedKinds + k))
-                            }
+                    val choice: @Composable () -> Unit = {
+                        Choice(k.label, listOf("On" to true, "Off" to false), k !in settings.mutedKinds) { on ->
+                            onChange(settings.copy(mutedKinds = if (on) settings.mutedKinds - k else settings.mutedKinds + k))
                         }
+                    }
+                    if (bigText) {
+                        T(k.label, 14.sp)
+                        choice()
+                    } else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        T(k.label, 14.sp, modifier = Modifier.weight(1f))
+                        Box(Modifier.width(150.dp)) { choice() }
                     }
                 }
                 T("Groups switched off still show at the top of the screen, without a notification.", 12.sp, look.subtle)
@@ -211,11 +227,12 @@ fun SettingsSheet(settings: Settings, onDismiss: () -> Unit, onChange: (Settings
 
             Spacer(Modifier.height(4.dp))
             T(look.label("Freeze tonight"), 13.sp, look.subtle)
-            Choice(listOf("On" to true, "Off" to false), settings.freezeAlert) { onChange(settings.copy(freezeAlert = it)) }
+            Choice("Freeze tonight", listOf("On" to true, "Off" to false), settings.freezeAlert) { onChange(settings.copy(freezeAlert = it)) }
             if (settings.freezeAlert) {
                 val f = settings.tempUnit == TempUnit.F
                 T("Alert when the low reaches", 12.sp, look.subtle)
                 Choice(
+                    "Alert when the low reaches",
                     listOf((if (f) "32°F" else "0°C") to 0.0, (if (f) "36°F (frost)" else "2°C (frost)") to 2.0),
                     settings.freezeAtC,
                 ) { onChange(settings.copy(freezeAtC = it)) }
@@ -224,7 +241,7 @@ fun SettingsSheet(settings: Settings, onDismiss: () -> Unit, onChange: (Settings
 
             Spacer(Modifier.height(4.dp))
             T(look.label("Rain starting soon"), 13.sp, look.subtle)
-            Choice(listOf("On" to true, "Off" to false), settings.rainSoonAlert) { onChange(settings.copy(rainSoonAlert = it)) }
+            Choice("Rain starting soon", listOf("On" to true, "Off" to false), settings.rainSoonAlert) { onChange(settings.copy(rainSoonAlert = it)) }
             T("A note up to an hour before rain or snow starts. Quiet from 10 pm to 7 am. Checks every 15 minutes while on, which uses a little more battery.", 12.sp, look.subtle)
         }
 
@@ -235,11 +252,11 @@ fun SettingsSheet(settings: Settings, onDismiss: () -> Unit, onChange: (Settings
 
         Row(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(look.skin.corner.dp.coerceAtMost(16.dp))).background(look.card)
-                .clickable(onClick = onAbout).padding(horizontal = 16.dp, vertical = 14.dp),
+                .tap(onAbout).padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             T(look.label("About Weatherglass"), 15.sp, weight = FontWeight.Medium, modifier = Modifier.weight(1f))
-            T("›", 22.sp, look.subtle)
+            Arrow()
         }
 
         Spacer(Modifier.height(4.dp))
@@ -254,18 +271,20 @@ private fun Section(title: String, summary: String, open: Boolean, onToggle: () 
         Modifier.fillMaxWidth().clip(RoundedCornerShape(look.skin.corner.dp.coerceAtMost(16.dp))).background(look.card),
     ) {
         Row(
-            Modifier.fillMaxWidth().clickable(onClick = onToggle).padding(horizontal = 16.dp, vertical = 14.dp),
+            Modifier.fillMaxWidth().expander(open, onToggle).padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
                 T(look.label(title), 15.sp, weight = FontWeight.Medium)
-                if (!open) T(summary, 13.sp, look.subtle, maxLines = 1)
+                if (!open) T(summary, 13.sp, look.subtle, maxLines = if (bigText) Int.MAX_VALUE else 1)
             }
             Chevron(open)
         }
         AnimatedVisibility(open) {
-            Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                content()
+            CompositionLocalProvider(LocalLook provides look.inCard()) {
+                Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    content()
+                }
             }
         }
     }
@@ -274,14 +293,18 @@ private fun Section(title: String, summary: String, open: Boolean, onToggle: () 
 @Composable
 private fun Chevron(open: Boolean) {
     val turn by animateFloatAsState(if (open) 90f else 0f, label = "chevron")
-    T("›", 22.sp, look.subtle, modifier = Modifier.rotate(turn))
+    Arrow(Modifier.rotate(turn))
 }
+
+/** Just a picture: screen readers skip it. */
+@Composable
+private fun Arrow(modifier: Modifier = Modifier) = T("›", 22.sp, look.subtle, modifier = modifier.clearAndSetSemantics { })
 
 /** One group of skins in the picker, opened or closed by its header (the picker keeps one open at a time). */
 @Composable
 private fun SkinGroup(name: String, skins: List<Skin>, current: Skin, settings: Settings, onChange: (Settings) -> Unit, open: Boolean, onToggle: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable(onClick = onToggle).padding(vertical = 6.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).expander(open, onToggle).padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         T(look.label(name), 13.sp, look.subtle, modifier = Modifier.weight(1f))
@@ -292,10 +315,11 @@ private fun SkinGroup(name: String, skins: List<Skin>, current: Skin, settings: 
     AnimatedVisibility(open) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             val dark = isSystemInDarkTheme()
-            skins.chunked(2).forEach { row ->
+            val columns = if (bigText) 1 else 2
+            skins.chunked(columns).forEach { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     row.forEach { skin -> SkinCard(skin, skin.palette(dark), skin.id == current.id) { onChange(settings.copy(skin = skin.id)) } }
-                    if (row.size == 1) Spacer(Modifier.weight(1f))
+                    if (row.size < columns) Spacer(Modifier.weight(1f))
                 }
             }
         }
@@ -309,7 +333,7 @@ private fun RowScope.SkinCard(skin: Skin, p: Palette, picked: Boolean, onPick: (
             Modifier.weight(1f).clip(RoundedCornerShape(16.dp))
                 .background(Color(p.bgTop))
                 .border(if (picked) 3.dp else 1.dp, if (picked) Color(p.accent) else Color(p.subtle).copy(alpha = 0.4f), RoundedCornerShape(16.dp))
-                .clickable(onClick = onPick).padding(14.dp),
+                .option(picked, onPick).padding(14.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 WeatherIcon(2, true, 32.dp)
@@ -317,25 +341,26 @@ private fun RowScope.SkinCard(skin: Skin, p: Palette, picked: Boolean, onPick: (
                 T("72°", 24.sp, weight = FontWeight.Light)
             }
             Spacer(Modifier.height(6.dp))
-            T(look.label(skin.name), 14.sp, weight = FontWeight.Medium, maxLines = 1)
+            T(look.label(skin.name), 14.sp, weight = FontWeight.Medium, maxLines = if (bigText) Int.MAX_VALUE else 1)
         }
     }
 }
 
+/** Pick one of a few options. [name] is what they are for: a screen reader says it with each one. */
 @Composable
-internal fun <V> Choice(options: List<Pair<String, V>>, value: V, onPick: (V) -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(look.skin.corner.dp.coerceAtMost(14.dp))).background(look.card).padding(4.dp),
-    ) {
-        options.forEach { (label, v) ->
-            val on = v == value
-            Box(
-                Modifier.weight(1f).clip(RoundedCornerShape(look.skin.corner.dp.coerceAtMost(10.dp)))
-                    .background(if (on) look.accent else Color.Transparent).clickable { onPick(v) }.padding(vertical = 10.dp),
-                contentAlignment = Alignment.Center,
-            ) { T(label, 15.sp, if (on) look.bgTop else look.text, if (on) FontWeight.Medium else FontWeight.Normal) }
-        }
+internal fun <V> Choice(name: String, options: List<Pair<String, V>>, value: V, onPick: (V) -> Unit) {
+    val frame = Modifier.fillMaxWidth().clip(RoundedCornerShape(look.skin.corner.dp.coerceAtMost(14.dp))).background(look.card).padding(4.dp).selectableGroup()
+    val cell: @Composable (String, V, Modifier) -> Unit = { label, v, modifier ->
+        val on = v == value
+        Box(
+            modifier.clip(RoundedCornerShape(look.skin.corner.dp.coerceAtMost(10.dp)))
+                .background(if (on) look.accent else Color.Transparent).option(on) { onPick(v) }
+                .semantics { contentDescription = "$name, $label" }.padding(vertical = 10.dp),
+            contentAlignment = Alignment.Center,
+        ) { T(label, 15.sp, if (on) look.onAccent else look.text, if (on) FontWeight.Medium else FontWeight.Normal, Modifier.clearAndSetSemantics {}, align = TextAlign.Center) }
     }
+    if (bigText && options.size > 2) Column(frame) { options.forEach { (label, v) -> cell(label, v, Modifier.fillMaxWidth()) } }
+    else Row(frame, verticalAlignment = Alignment.CenterVertically) { options.forEach { (label, v) -> cell(label, v, Modifier.weight(1f)) } }
 }
 
 /** "Request a skin": opens an email to PeerLoom with a short template. No server. */
@@ -345,14 +370,14 @@ private fun RequestSkinCard() {
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
             .border(1.dp, look.subtle.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
-            .clickable { requestSkin(context) }.padding(14.dp),
+            .tap { requestSkin(context) }.padding(14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.weight(1f)) {
+        Column(Modifier.weight(1f).padding(end = 8.dp)) {
             T(look.label("Request a skin"), 14.sp, weight = FontWeight.Medium)
             T("Have an idea for a look? Tell us and we may make it.", 12.sp, look.subtle)
         }
-        T("›", 22.sp, look.subtle)
+        Arrow()
     }
 }
 
@@ -386,7 +411,7 @@ private fun ShareSettings(settings: Settings, onChange: (Settings) -> Unit) {
     val context = LocalContext.current
     val gb = remember { Share.gadgetbridgePackages(context).isNotEmpty() }
     T(look.label("Watch (Gadgetbridge)"), 13.sp, look.subtle)
-    Choice(listOf("On" to true, "Off" to false), settings.shareGadgetbridge) { on ->
+    Choice("Watch", listOf("On" to true, "Off" to false), settings.shareGadgetbridge) { on ->
         onChange(settings.copy(shareGadgetbridge = on))
         if (on) Thread {
             val prefs = Prefs(context)
@@ -401,7 +426,7 @@ private fun ShareSettings(settings: Settings, onChange: (Settings) -> Unit) {
 
     Spacer(Modifier.height(4.dp))
     T(look.label("Other apps"), 13.sp, look.subtle)
-    Choice(listOf("On" to true, "Off" to false), settings.shareApps) { onChange(settings.copy(shareApps = it)) }
+    Choice("Other apps", listOf("On" to true, "Off" to false), settings.shareApps) { onChange(settings.copy(shareApps = it)) }
     T(
         "Lets apps you allow read the forecasts for your saved places, so they don't need your location or their own weather service. " +
             "Each app has to ask you first, and that includes roughly where your places are. You can take it back in Android's app settings.",

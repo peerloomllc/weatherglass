@@ -44,12 +44,14 @@ struct AboutSheet: View {
                         T("Know someone who wants a simple weather app with no ads, and widgets and skins they can make their own? Tell them about Weatherglass.", 14)
                         ShareLink(item: URL(string: site)!, message: Text("Check out Weatherglass - a simple weather app with widgets and skins, no ads or accounts.")) {
                             T("Share Weatherglass", 15, .medium).frame(maxWidth: .infinity).padding(12)
-                                .background(look.subtle.opacity(0.18), in: RoundedRectangle(cornerRadius: 12))
+                                .background(look.buttonInCard, in: RoundedRectangle(cornerRadius: 12))
                         }
+                        .simultaneousGesture(TapGesture().onEnded { tap() })
                     }
                     section("Contact", "contact") {
                         T("Questions, ideas or something not working? Write to us.", 14)
-                        HStack(spacing: 10) {
+                        let row = look.bigText ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
+                        row {
                             PillButton("Email us") { open("mailto:\(email)?subject=%5BWeatherglass%5D%20Feedback") }
                             PillButton("Report a problem") { open(issues) }
                         }
@@ -70,22 +72,23 @@ struct AboutSheet: View {
                 .padding(20)
             }
             .background(look.bgTop)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .confirmationAction) { TapButton { dismiss() } label: { Text("Done") } } }
         }
     }
 
     @ViewBuilder
     private func section<C: View>(_ title: String, _ id: String, @ViewBuilder content: () -> C) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Button { withAnimation { openId = openId == id ? nil : id } } label: {
+            TapButton { withAnimation { openId = openId == id ? nil : id } } label: {
                 HStack {
                     T(look.label(title), 15, .medium)
                     Spacer()
-                    T(openId == id ? "−" : "+", 20, color: look.subtle)
+                    T(openId == id ? "−" : "+", 20, color: look.subtle).accessibilityHidden(true)
                 }
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .accessibilityValue(openId == id ? "Expanded" : "Collapsed")
             if openId == id { content() }
         }
         .padding(.horizontal, 16).padding(.vertical, 14)
@@ -97,12 +100,15 @@ struct PillButton: View {
     @Environment(\.look) var look
     var title: String
     var primary = false
+    var fill: Color?
     var action: () -> Void
-    init(_ title: String, primary: Bool = false, action: @escaping () -> Void) { self.title = title; self.primary = primary; self.action = action }
+    init(_ title: String, primary: Bool = false, fill: Color? = nil, action: @escaping () -> Void) {
+        self.title = title; self.primary = primary; self.fill = fill; self.action = action
+    }
     var body: some View {
-        Button(action: action) {
-            T(title, 15, .medium, color: primary ? look.bgTop : look.text).frame(maxWidth: .infinity).padding(12)
-                .background(primary ? look.accent : look.subtle.opacity(0.18), in: RoundedRectangle(cornerRadius: 12))
+        TapButton(action: action) {
+            T(title, 15, .medium, color: primary ? look.onAccent : look.text).frame(maxWidth: .infinity).padding(12)
+                .background(primary ? look.accent : fill ?? look.buttonInCard, in: RoundedRectangle(cornerRadius: 12))
         }
         .buttonStyle(.plain)
     }

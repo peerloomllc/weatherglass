@@ -61,7 +61,7 @@ class MainActivity : ComponentActivity() {
         }
         // Refresh whenever the app comes to the front. The view model skips
         // the network if the forecast is under 10 minutes old.
-        lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.STARTED) { vm.refresh(); vm.moveMyLocation() } }
+        lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.STARTED) { vm.checkLocation(); vm.refresh(); vm.moveMyLocation() } }
         setContent {
             val state by vm.state.collectAsStateWithLifecycle()
             val skin = Skins.byId(state.settings.skin)
@@ -73,7 +73,7 @@ class MainActivity : ComponentActivity() {
                 enableEdgeToEdge(bar, bar)
             }
             val askLocation = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
-                if (ok) vm.addCurrentLocation()
+                if (ok) vm.addCurrentLocation() else vm.locationRefused(true)
             }
             val askNotify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
             // Alerts are on by default, so ask for notifications once, right
@@ -100,6 +100,7 @@ class MainActivity : ComponentActivity() {
                         if (com.peerloom.weatherglass.data.Locator.hasPermission(this)) vm.addCurrentLocation()
                         else askLocation.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
                     },
+                    onLocationClosed = { vm.locationRefused(false) },
                     onSearch = vm::search,
                     onSettings = { s ->
                         val old = state.settings

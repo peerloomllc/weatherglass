@@ -56,6 +56,8 @@ data class Day(
     val uvMax: Double,
     /** Hours of sunshine expected (0 in forecasts saved before this was added). */
     val sunHours: Double = 0.0,
+    /** Rain and melted snow for the whole day, midnight to midnight (null in forecasts saved before this was added). */
+    val rainMm: Double? = null,
 )
 
 @Serializable

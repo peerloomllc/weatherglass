@@ -7,7 +7,7 @@ import UIKit
 // (app/src/main/res/drawable-nodpi), copied into the app as they are.
 
 struct Palette: Decodable {
-    var bgTop, bgBottom, card, text, subtle, accent, icon, alert, alertMild, alertText, alertMildText: String
+    var bgTop, bgBottom, card, text, subtle, accent, icon, alert, alertMild, alertText, alertMildText, accentText, onAccent: String
 }
 
 enum SkinFont: String, Decodable { case sans, serif, mono }
@@ -131,29 +131,46 @@ extension Color {
 struct Look {
     var skin: Skin
     var p: Palette
+    /// The phone's text size. The widgets leave it out: their room does not grow with the text.
+    var typeSize: DynamicTypeSize?
     var bgTop: Color { Color(argb: p.bgTop) }
     var bgBottom: Color { Color(argb: p.bgBottom) }
     var card: Color { Color(argb: p.card) }
     var text: Color { Color(argb: p.text) }
     var subtle: Color { Color(argb: p.subtle) }
     var accent: Color { Color(argb: p.accent) }
+    /// The accent for text, and the label color on an accent button.
+    var accentText: Color { Color(argb: p.accentText) }
+    var onAccent: Color { Color(argb: p.onAccent) }
     var icon: Color { Color(argb: p.icon) }
     var alert: Color { Color(argb: p.alert) }
     var alertMild: Color { Color(argb: p.alertMild) }
     var alertText: Color { Color(argb: p.alertText) }
     var alertMildText: Color { Color(argb: p.alertMildText) }
     var corner: CGFloat { CGFloat(skin.corner) }
+    /// A button inside a card. A see-through layer on a see-through card would make its text hard to read.
+    var buttonInCard: Color { p.card.hasPrefix("#FF") ? subtle.opacity(0.18) : bgTop }
 
     func label(_ s: String) -> String { skin.upperLabels ? s.uppercased() : s }
 
     func font(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
         let design: Font.Design = switch skin.font { case .sans: .default; case .serif: .serif; case .mono: .monospaced }
-        return .system(size: size, weight: weight, design: design)
+        return .system(size: grown(size), weight: weight, design: design)
     }
 
-    static func current(_ settings: Settings, dark: Bool) -> Look {
+    /// A text size, or a width that goes with 16 point text, at the phone's text size.
+    func grown(_ size: CGFloat) -> CGFloat {
+        guard let typeSize else { return size }
+        return UIFontMetrics(forTextStyle: size >= 28 ? .largeTitle : .body)
+            .scaledValue(for: size, compatibleWith: UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(typeSize)))
+    }
+
+    /// The phone's text is so large that things side by side need their own line.
+    var bigText: Bool { (typeSize ?? .large) >= .xxxLarge }
+
+    static func current(_ settings: Settings, dark: Bool, typeSize: DynamicTypeSize? = nil) -> Look {
         let s = Skins.byId(settings.skin)
-        return Look(skin: s, p: s.palette(dark: dark))
+        return Look(skin: s, p: s.palette(dark: dark), typeSize: typeSize)
     }
 }
 

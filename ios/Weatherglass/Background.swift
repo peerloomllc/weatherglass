@@ -24,11 +24,18 @@ enum Background {
         }
     }
 
-    /// Ask iOS to wake the app in about an hour.
+    /// Ask iOS to wake the app in about an hour, or not at all when no widget and no alert uses it.
     static func schedule() {
-        let req = BGAppRefreshTaskRequest(identifier: taskId)
-        req.earliestBeginDate = Date(timeIntervalSinceNow: 60 * 60)
-        try? BGTaskScheduler.shared.submit(req)
+        WidgetCenter.shared.getCurrentConfigurations { widgets in
+            let hasWidget = (try? widgets.get().isEmpty) != true
+            guard Store.shared.settings.needsBackground(hasWidget: hasWidget) else {
+                BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: taskId)
+                return
+            }
+            let req = BGAppRefreshTaskRequest(identifier: taskId)
+            req.earliestBeginDate = Date(timeIntervalSinceNow: 60 * 60)
+            try? BGTaskScheduler.shared.submit(req)
+        }
     }
 
     static func run() async {

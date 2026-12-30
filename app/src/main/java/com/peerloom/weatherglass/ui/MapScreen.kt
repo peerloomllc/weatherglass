@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -41,6 +42,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.peerloom.weatherglass.data.MapGrid
@@ -75,13 +77,13 @@ fun MapSheet(place: Place, settings: Settings, onDismiss: () -> Unit) = Sheet(on
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         T(look.label("Map"), 20.sp, weight = FontWeight.Medium)
-        Choice(listOf("Rain" to Layer.RAIN, "Sunshine" to Layer.SUN), layer) { layer = it }
+        Choice("Map", listOf("Rain" to Layer.RAIN, "Sunshine" to Layer.SUN), layer) { layer = it }
         Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(look.skin.corner.dp.coerceAtMost(16.dp))).background(look.card)) {
             val g = grid
             when {
                 g != null -> MapCanvas(g, base, layer, if (layer == Layer.RAIN) hour else day)
                 failed -> Box(Modifier.fillMaxWidth().aspectRatio(1f), contentAlignment = Alignment.Center) {
-                    T("Couldn't load the map. Check your connection.", 14.sp, look.subtle)
+                    T("Couldn't load the map. Check your connection.", 14.sp, look.subtle, align = TextAlign.Center)
                 }
                 else -> Box(Modifier.fillMaxWidth().aspectRatio(1f), contentAlignment = Alignment.Center) {
                     T("Loading…", 14.sp, look.subtle)
@@ -101,7 +103,7 @@ fun MapSheet(place: Place, settings: Settings, onDismiss: () -> Unit) = Sheet(on
                 Legend(RAIN_STEPS.map { it.second to it.third }, "mm of rain per hour")
             } else if (layer == Layer.SUN && g.days.isNotEmpty()) {
                 val today = LocalDate.now()
-                Choice(g.days.mapIndexed { i, d -> dayLabel(d, today) to i }, day.coerceIn(0, g.days.lastIndex)) { day = it }
+                Choice("Day", g.days.mapIndexed { i, d -> dayLabel(d, today) to i }, day.coerceIn(0, g.days.lastIndex)) { day = it }
                 Legend(SUN_STEPS.map { it.second to it.third }, "hours of sunshine")
             }
         }
@@ -172,12 +174,14 @@ private fun shade(v: Double, steps: List<Triple<Double, Color, String>>): Int {
 
 @Composable
 private fun Legend(items: List<Pair<Color, String>>, what: String) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    FlowRow {
         items.forEach { (c, label) ->
-            Box(Modifier.size(12.dp).clip(RoundedCornerShape(3.dp)).background(c.copy(alpha = 0.8f)))
-            Spacer(Modifier.width(4.dp))
-            T(label, 12.sp, look.subtle)
-            Spacer(Modifier.width(10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(12.dp).clip(RoundedCornerShape(3.dp)).background(c.copy(alpha = 0.8f)))
+                Spacer(Modifier.width(4.dp))
+                T(label, 12.sp, look.subtle)
+                Spacer(Modifier.width(10.dp))
+            }
         }
     }
     T(what, 12.sp, look.subtle)

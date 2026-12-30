@@ -29,9 +29,13 @@ data class Palette(
     // Severe weather alert banner: a red for severe alerts and an amber for
     // milder ones, picked to suit the skin while still standing out.
     val alert: Long = 0xFFB3261E,
-    val alertMild: Long = 0xFFB26A00,
+    val alertMild: Long = 0xFFAB6606,
     val alertText: Long = 0xFFFFFFFF,
     val alertMildText: Long = alertText,
+    // For skins whose accent works for bars and buttons but is too weak as
+    // text (rain chance) or under the background color (button labels).
+    val accentText: Long = accent,
+    val onAccent: Long = bgTop,
 )
 
 data class Skin(
@@ -58,38 +62,38 @@ object Skins {
     )
     val paper = Skin(
         id = "paper", name = "Paper cut",
-        light = Palette(0xFFF4ECDD, 0xFFE8DBC3, 0xFFFBF6EC, 0xFF3F3123, 0xFF8A765F, 0xFFC4623A, 0xFF5E4A34, alert = 0xFFB04A2F, alertMild = 0xFFC08A2E, alertText = 0xFFFFFFFF),
+        light = Palette(0xFFF4ECDD, 0xFFE8DBC3, 0xFFFBF6EC, 0xFF3F3123, 0xFF725E48, 0xFFC4623A, 0xFF5E4A34, alert = 0xFFB04A2F, alertMild = 0xFFC08A2E, alertText = 0xFFFFFFFF, accentText = 0xFFA3441A, onAccent = 0xFF1E1206, alertMildText = 0xFF382B1D),
         font = Font.SERIF, corner = 6,
     )
     val pixel = Skin(
         id = "pixel", name = "8-bit",
-        light = Palette(0xFF1C1F4A, 0xFF2B1F55, 0xFF2E3370, 0xFFF4F4F4, 0xFFA3A8D9, 0xFFFFCC33, 0xFFFFCC33, alert = 0xFFD82800, alertMild = 0xFFE07000, alertText = 0xFFFFFFFF),
+        light = Palette(0xFF1C1F4A, 0xFF2B1F55, 0xFF2E3370, 0xFFF4F4F4, 0xFFA3A8D9, 0xFFFFCC33, 0xFFFFCC33, alert = 0xFFD82800, alertMild = 0xFFE07000, alertText = 0xFFFFFFFF, alertMildText = 0xFF1C1F4A),
         font = Font.MONO, corner = 0, upperLabels = true,
     )
     val retro = Skin(
         id = "retro", name = "Retro-future",
-        light = Palette(0xFF1A0B2E, 0xFF3B0F4F, 0x33FFFFFF, 0xFFF9EAFF, 0xFFC7A6D9, 0xFFFF5FA2, 0xFF2DE2E6, alert = 0xFFFF3D7F, alertMild = 0xFFFF9A3D, alertText = 0xFFFFFFFF),
+        light = Palette(0xFF1A0B2E, 0xFF3B0F4F, 0x33FFFFFF, 0xFFF9EAFF, 0xFFD2B1E4, 0xFFFF5FA2, 0xFF2DE2E6, alert = 0xFFE4186A, alertMild = 0xFFFF9A3D, alertText = 0xFFFFFFFF, accentText = 0xFFFEA3C2, alertMildText = 0xFF1A0B2E),
         corner = 28, upperLabels = true,
     )
 
     val kurosawa = Skin(
         id = "kurosawa", name = "Kurosawa",
-        light = Palette(0xFF121212, 0xFF1E1C1A, 0x1FFFFFFF, 0xFFECE8E0, 0xFF8A8680, 0xFFC8102E, 0xFFECE8E0, alert = 0xFFC8102E, alertMild = 0xFFA0652A, alertText = 0xFFF4F0E8),
+        light = Palette(0xFF121212, 0xFF1E1C1A, 0x1FFFFFFF, 0xFFECE8E0, 0xFFA4A09A, 0xFFC8102E, 0xFFECE8E0, alert = 0xFFC8102E, alertMild = 0xFF9B6025, alertText = 0xFFF4F0E8, accentText = 0xFFFE7676, onAccent = 0xFFECE8E0),
         font = Font.SERIF, corner = 0, upperLabels = true,
     )
     val anime = Skin(
         id = "anime", name = "Anime",
-        light = Palette(0xFF5AB4F5, 0xFFBFE6FF, 0x59FFFFFF, 0xFF0F2C55, 0xFF2F5E94, 0xFFFF6B8B, 0xFF0F2C55, alert = 0xFFFF4D6D, alertMild = 0xFFFF9F43, alertText = 0xFFFFFFFF),
+        light = Palette(0xFF5AB4F5, 0xFFBFE6FF, 0x59FFFFFF, 0xFF0F2C55, 0xFF114275, 0xFFFF6B8B, 0xFF0F2C55, alert = 0xFFE02B55, alertMild = 0xFFFF9F43, alertText = 0xFFFFFFFF, accentText = 0xFF860033, onAccent = 0xFF0F2C55, alertMildText = 0xFF0F2C55),
         corner = 24,
     )
     val ukiyoe = Skin(
         id = "ukiyoe", name = "Ukiyo-e",
-        light = Palette(0xFFF1E6CC, 0xFFE4D3AE, 0xFFF8F0DD, 0xFF1F2A44, 0xFF6B6A5E, 0xFFB5432F, 0xFF1F2A44, alert = 0xFFB5432F, alertMild = 0xFFC98A2E, alertText = 0xFFFBF4E2),
+        light = Palette(0xFFF1E6CC, 0xFFE4D3AE, 0xFFF8F0DD, 0xFF1F2A44, 0xFF5E5D51, 0xFFB5432F, 0xFF1F2A44, alert = 0xFFB5432F, alertMild = 0xFFC98A2E, alertText = 0xFFFBF4E2, accentText = 0xFFA63522, onAccent = 0xFFFFFFFF, alertMildText = 0xFF1F2A44),
         font = Font.SERIF, corner = 2,
     )
     val ink = Skin(
         id = "ink", name = "Ink wash",
-        light = Palette(0xFFF5F1E8, 0xFFEAE4D6, 0xFFFBF8F2, 0xFF1A1A1A, 0xFF7A756C, 0xFFB22222, 0xFF1A1A1A, alert = 0xFFB22222, alertMild = 0xFF9C6B2F, alertText = 0xFFFBF8F2),
+        light = Palette(0xFFF5F1E8, 0xFFEAE4D6, 0xFFFBF8F2, 0xFF1A1A1A, 0xFF6A655D, 0xFFB22222, 0xFF1A1A1A, alert = 0xFFB22222, alertMild = 0xFF99682C, alertText = 0xFFFBF8F2),
         font = Font.SERIF, corner = 0,
     )
 
@@ -100,23 +104,23 @@ object Skins {
     )
     val vapor = Skin(
         id = "vapor", name = "Vaporwave",
-        light = Palette(0xFFFFB3DE, 0xFFA79BFF, 0x40FFFFFF, 0xFF2B1B4D, 0xFF5E4A8C, 0xFF007C8C, 0xFF2B1B4D, alert = 0xFFFF2E88, alertMild = 0xFFFF9E3D, alertText = 0xFFFFFFFF),
+        light = Palette(0xFFFFB3DE, 0xFFA79BFF, 0x40FFFFFF, 0xFF2B1B4D, 0xFF463171, 0xFF007C8C, 0xFF2B1B4D, alert = 0xFFE60976, alertMild = 0xFFFF9E3D, alertText = 0xFFFFFFFF, accentText = 0xFF00444E, onAccent = 0xFFFFFFFF, alertMildText = 0xFF2B1B4D),
         corner = 16, upperLabels = true,
     )
     val lcd = Skin(
         id = "lcd", name = "LCD watch",
-        light = Palette(0xFFA3B18A, 0xFF8E9C76, 0x14000000, 0xFF1F2A1A, 0xFF4A5640, 0xFF1F2A1A, 0xFF1F2A1A, alert = 0xFF8A2A1E, alertMild = 0xFF8A6A1E, alertText = 0xFFDDE5C8),
+        light = Palette(0xFFA3B18A, 0xFF9CAA84, 0x0D000000, 0xFF1F2A1A, 0xFF2D3824, 0xFF1F2A1A, 0xFF1F2A1A, alert = 0xFF8A2A1E, alertMild = 0xFF7F5F0E, alertText = 0xFFDDE5C8),
         font = Font.MONO, corner = 4,
     )
     val teletext = Skin(
         id = "teletext", name = "Teletext",
-        light = Palette(0xFF000000, 0xFF000000, 0xFF0000C8, 0xFFFFFFFF, 0xFF00FFFF, 0xFFFFFF00, 0xFFFFFFFF, alert = 0xFFFF0000, alertMild = 0xFFFFFF00, alertText = 0xFFFFFF00, alertMildText = 0xFF000000),
+        light = Palette(0xFF000000, 0xFF000000, 0xFF0000C8, 0xFFFFFFFF, 0xFF00FFFF, 0xFFFFFF00, 0xFFFFFFFF, alert = 0xFFE50302, alertMild = 0xFFFFFF00, alertText = 0xFFFFFF00, alertMildText = 0xFF000000),
         font = Font.MONO, corner = 0, upperLabels = true,
     )
 
     val bauhaus = Skin(
         id = "bauhaus", name = "Bauhaus",
-        light = Palette(0xFFF2EBDD, 0xFFE9DFCC, 0xFFFAF6EE, 0xFF111111, 0xFF5C5853, 0xFFD62828, 0xFF111111, alert = 0xFFD62828, alertMild = 0xFFF7B801, alertText = 0xFFFFFFFF, alertMildText = 0xFF111111),
+        light = Palette(0xFFF2EBDD, 0xFFE9DFCC, 0xFFFAF6EE, 0xFF111111, 0xFF5C5853, 0xFFD62828, 0xFF111111, alert = 0xFFD62828, alertMild = 0xFFF7B801, alertText = 0xFFFFFFFF, alertMildText = 0xFF111111, accentText = 0xFFC71019, onAccent = 0xFFFFFFFF),
         corner = 0, upperLabels = true,
     )
     val deco = Skin(
@@ -126,75 +130,75 @@ object Skins {
     )
     val riso = Skin(
         id = "riso", name = "Risograph",
-        light = Palette(0xFFF6F1E7, 0xFFEFE8DA, 0xFFFBF8F1, 0xFF1A2B6B, 0xFF5A6A9A, 0xFFE0218A, 0xFF0078BF, alert = 0xFFE8364F, alertMild = 0xFFF08A1F, alertText = 0xFFFFFFFF),
+        light = Palette(0xFFF6F1E7, 0xFFEFE8DA, 0xFFFBF8F1, 0xFF1A2B6B, 0xFF586797, 0xFFE0218A, 0xFF0078BF, alert = 0xFFE02D49, alertMild = 0xFFF08A1F, alertText = 0xFFFFFFFF, accentText = 0xFFC9087A, onAccent = 0xFF020036, alertMildText = 0xFF1A2B6B),
         corner = 6, upperLabels = true,
     )
     val blueprint = Skin(
         id = "blueprint", name = "Blueprint",
-        light = Palette(0xFF0D5596, 0xFF0A4275, 0x1FFFFFFF, 0xFFFFFFFF, 0xFFA9C6E8, 0xFFFFD54F, 0xFFFFFFFF, alert = 0xFFD7263D, alertMild = 0xFFE0A100, alertText = 0xFFFFFFFF, alertMildText = 0xFF0A2A4A),
+        light = Palette(0xFF0D5596, 0xFF0A4275, 0x1FFFFFFF, 0xFFFFFFFF, 0xFFD3E7FF, 0xFFFFD54F, 0xFFFFFFFF, alert = 0xFFD7263D, alertMild = 0xFFE0A100, alertText = 0xFFFFFFFF, alertMildText = 0xFF0A2A4A, accentText = 0xFFFEE392),
         font = Font.MONO, corner = 0, upperLabels = true,
     )
 
     val watercolor = Skin(
         id = "watercolor", name = "Watercolor",
-        light = Palette(0xFFFBF8F2, 0xFFF1ECE2, 0xFFFFFFFF, 0xFF2E3A4F, 0xFF7A8597, 0xFF3C7FC1, 0xFF2E3A4F, alert = 0xFFC4473A, alertMild = 0xFFD08A2E, alertText = 0xFFFFFFFF),
+        light = Palette(0xFFFBF8F2, 0xFFF1ECE2, 0xFFFFFFFF, 0xFF2E3A4F, 0xFF616C7D, 0xFF3C7FC1, 0xFF2E3A4F, alert = 0xFFC4473A, alertMild = 0xFFD08A2E, alertText = 0xFFFFFFFF, accentText = 0xFF2A6EAF, onAccent = 0xFF071023, alertMildText = 0xFF273247),
         font = Font.SERIF, corner = 14,
     )
     val clay = Skin(
         id = "clay", name = "Claymation",
-        light = Palette(0xFFEDE8DE, 0xFFE0D9CC, 0xFFF7F3EC, 0xFF3B3530, 0xFF85796D, 0xFFF28C28, 0xFF3B3530, alert = 0xFFD9483B, alertMild = 0xFFE8912D, alertText = 0xFFFFFFFF),
+        light = Palette(0xFFEDE8DE, 0xFFE0D9CC, 0xFFF7F3EC, 0xFF3B3530, 0xFF695E52, 0xFFF28C28, 0xFF3B3530, alert = 0xFFD44337, alertMild = 0xFFE8912D, alertText = 0xFFFFFFFF, accentText = 0xFF914E04, onAccent = 0xFF3B3530, alertMildText = 0xFF3B3530),
         corner = 28,
     )
     val felt = Skin(
         id = "felt", name = "Felt",
-        light = Palette(0xFF2F5D62, 0xFF264C50, 0x26FFFFFF, 0xFFF4EFE6, 0xFFB8CBC6, 0xFFE8A33D, 0xFFF4EFE6, alert = 0xFFC0392B, alertMild = 0xFFE8A33D, alertText = 0xFFFFFFFF, alertMildText = 0xFF2F2A20),
+        light = Palette(0xFF2F5D62, 0xFF264C50, 0x14FFFFFF, 0xFFF4EFE6, 0xFFD0E3DE, 0xFFE8A33D, 0xFFF4EFE6, alert = 0xFFC0392B, alertMild = 0xFFE8A33D, alertText = 0xFFFFFFFF, alertMildText = 0xFF2F2A20, accentText = 0xFFFFD9A8, onAccent = 0xFF1B4A4F),
         corner = 18,
     )
     val chalk = Skin(
         id = "chalk", name = "Chalkboard",
-        light = Palette(0xFF2E4A3A, 0xFF27402F, 0x1FFFFFFF, 0xFFF4F4EC, 0xFFB5C4B8, 0xFFF7E37A, 0xFFF4F4EC, alert = 0xFFEF8A8A, alertMild = 0xFFF7E37A, alertText = 0xFF1F3328),
+        light = Palette(0xFF2E4A3A, 0xFF27402F, 0x1FFFFFFF, 0xFFF4F4EC, 0xFFC7D6CA, 0xFFF7E37A, 0xFFF4F4EC, alert = 0xFFEF8A8A, alertMild = 0xFFF7E37A, alertText = 0xFF1F3328),
         corner = 4,
     )
 
     val barometer = Skin(
         id = "barometer", name = "Ship's barometer",
-        light = Palette(0xFF13233A, 0xFF0E1A2B, 0xFF1A2E4A, 0xFFEFE6D2, 0xFF9FA8B5, 0xFFC9A15B, 0xFFC9A15B, alert = 0xFF9E2A2B, alertMild = 0xFF9C7A2E, alertText = 0xFFEFE6D2),
+        light = Palette(0xFF13233A, 0xFF0E1A2B, 0xFF1A2E4A, 0xFFEFE6D2, 0xFF9FA8B5, 0xFFC9A15B, 0xFFC9A15B, alert = 0xFF9E2A2B, alertMild = 0xFF9C7A2E, alertText = 0xFFEFE6D2, alertMildText = 0xFF0A1627),
         font = Font.SERIF, corner = 10,
     )
     val journal = Skin(
         id = "journal", name = "Field journal",
-        light = Palette(0xFFF3EAD7, 0xFFEADFC6, 0xFFF8F1E2, 0xFF4A3526, 0xFF8A7560, 0xFF8C5A2B, 0xFF4A3526, alert = 0xFFA8432A, alertMild = 0xFFB07D2B, alertText = 0xFFF8F1E2),
+        light = Palette(0xFFF3EAD7, 0xFFEADFC6, 0xFFF8F1E2, 0xFF4A3526, 0xFF74604C, 0xFF8C5A2B, 0xFF4A3526, alert = 0xFFA8432A, alertMild = 0xFF966400, alertText = 0xFFF8F1E2, accentText = 0xFF8A5829),
         font = Font.SERIF, corner = 2,
     )
     val noir = Skin(
         id = "noir", name = "Noir",
-        light = Palette(0xFF0B0B0B, 0xFF1C1C1C, 0x1AFFFFFF, 0xFFF0F0F0, 0xFF8C8C8C, 0xFFFFFFFF, 0xFFF0F0F0, alert = 0xFFB00020, alertMild = 0xFF8A6A2A, alertText = 0xFFFFFFFF),
+        light = Palette(0xFF0B0B0B, 0xFF1C1C1C, 0x1AFFFFFF, 0xFFF0F0F0, 0xFF9B9B9B, 0xFFFFFFFF, 0xFFF0F0F0, alert = 0xFFB00020, alertMild = 0xFF8A6A2A, alertText = 0xFFFFFFFF),
         font = Font.SERIF, corner = 0, upperLabels = true,
     )
     val lofi = Skin(
         id = "lofi", name = "Lo-fi",
-        light = Palette(0xFF2B2440, 0xFF4A3B5C, 0x26FFFFFF, 0xFFF4E9E1, 0xFFB9A8C4, 0xFFFFB27A, 0xFFF4E9E1, alert = 0xFFFF6B6B, alertMild = 0xFFFFB27A, alertText = 0xFF2B2440),
+        light = Palette(0xFF2B2440, 0xFF4A3B5C, 0x26FFFFFF, 0xFFF4E9E1, 0xFFE1D0ED, 0xFFFFB27A, 0xFFF4E9E1, alert = 0xFFFF6B6B, alertMild = 0xFFFFB27A, alertText = 0xFF2B2440, accentText = 0xFFFFCCA9),
         corner = 20,
     )
     val terrarium = Skin(
         id = "terrarium", name = "Terrarium",
-        light = Palette(0xFFE7EFE4, 0xFFD5E3D0, 0xFFF4F8F2, 0xFF24402F, 0xFF6A8573, 0xFF3F7D4E, 0xFF24402F, alert = 0xFFC0392B, alertMild = 0xFFD68A1E, alertText = 0xFFFFFFFF),
+        light = Palette(0xFFE7EFE4, 0xFFD5E3D0, 0xFFF4F8F2, 0xFF24402F, 0xFF4F6958, 0xFF3F7D4E, 0xFF24402F, alert = 0xFFC0392B, alertMild = 0xFFD68A1E, alertText = 0xFFFFFFFF, accentText = 0xFF316F41, onAccent = 0xFFFFFFFF, alertMildText = 0xFF1D3929),
         corner = 22,
     )
 
     val rpg = Skin(
         id = "rpg", name = "16-bit RPG",
-        light = Palette(0xFF1B2A6B, 0xFF0E1640, 0xFF2A3D8F, 0xFFFFFFFF, 0xFFB8C4F0, 0xFFFFD34D, 0xFFFFFFFF, alert = 0xFFB8202F, alertMild = 0xFFD08A00, alertText = 0xFFFFFFFF),
+        light = Palette(0xFF1B2A6B, 0xFF0E1640, 0xFF2A3D8F, 0xFFFFFFFF, 0xFFB8C4F0, 0xFFFFD34D, 0xFFFFFFFF, alert = 0xFFB8202F, alertMild = 0xFFD08A00, alertText = 0xFFFFFFFF, alertMildText = 0xFF0E1640),
         font = Font.MONO, corner = 6,
     )
     val dice = Skin(
         id = "dice", name = "Tabletop dice",
-        light = Palette(0xFFEFE3C6, 0xFFE3D2AC, 0xFFF6EDD8, 0xFF3B2A1A, 0xFF7D6A52, 0xFFB23A48, 0xFF3B2A1A, alert = 0xFFB23A48, alertMild = 0xFFB7791F, alertText = 0xFFF6EDD8),
+        light = Palette(0xFFEFE3C6, 0xFFE3D2AC, 0xFFF6EDD8, 0xFF3B2A1A, 0xFF6B5841, 0xFFB23A48, 0xFF3B2A1A, alert = 0xFFB23A48, alertMild = 0xFFB7791F, alertText = 0xFFF6EDD8, accentText = 0xFFA72F3F, alertMildText = 0xFF2C1C0C),
         font = Font.SERIF, corner = 8,
     )
     val iso = Skin(
         id = "iso", name = "Isometric town",
-        light = Palette(0xFFDDEBF5, 0xFFF1F5EC, 0xB3FFFFFF, 0xFF22313F, 0xFF62727F, 0xFF4E9A45, 0xFF22313F),
+        light = Palette(0xFFDDEBF5, 0xFFF1F5EC, 0xB3FFFFFF, 0xFF22313F, 0xFF5C6B78, 0xFF4E9A45, 0xFF22313F, accentText = 0xFF2B7822, onAccent = 0xFF162432),
         corner = 16,
         miniBelow = 50, // the town fills the picture, so the 44dp widget icon shows just the weather
     )
@@ -213,7 +217,7 @@ object Skins {
     )
     val blocks = Skin(
         id = "blocks", name = "Block explorer",
-        light = Palette(0xFF0D1626, 0xFF13233A, 0xFF1A2C47, 0xFFE8EEF6, 0xFF8DA2BF, 0xFFF7931A, 0xFFF7931A, alert = 0xFFE5484D, alertMild = 0xFFF7931A, alertText = 0xFFFFFFFF, alertMildText = 0xFF0D1626),
+        light = Palette(0xFF0D1626, 0xFF13233A, 0xFF1A2C47, 0xFFE8EEF6, 0xFF8DA2BF, 0xFFF7931A, 0xFFF7931A, alert = 0xFFD83B43, alertMild = 0xFFF7931A, alertText = 0xFFFFFFFF, alertMildText = 0xFF0D1626),
         font = Font.MONO, corner = 4,
     )
     val whitepaper = Skin(
@@ -223,7 +227,7 @@ object Skins {
     )
     val laser = Skin(
         id = "laser", name = "Laser eyes",
-        light = Palette(0xFF1A1414, 0xFF2B0D0D, 0x26FFFFFF, 0xFFFFFFFF, 0xFFC9A9A9, 0xFFFF2A2A, 0xFFF7931A, alert = 0xFFFF2A2A, alertMild = 0xFFF7931A, alertText = 0xFFFFFFFF, alertMildText = 0xFF1A1414),
+        light = Palette(0xFF1A1414, 0xFF2B0D0D, 0x26FFFFFF, 0xFFFFFFFF, 0xFFC9A9A9, 0xFFFF2A2A, 0xFFF7931A, alert = 0xFFEE0417, alertMild = 0xFFF7931A, alertText = 0xFFFFFFFF, alertMildText = 0xFF1A1414, accentText = 0xFFFE786B),
         corner = 18, upperLabels = true,
     )
 

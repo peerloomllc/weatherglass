@@ -30,6 +30,16 @@ fun dayLabel(date: String, today: LocalDate): String {
     }
 }
 
+/**
+ * Patterns for the clock widget's line with the city's own time, such as
+ * "Wed 12:04 PM in Tokyo", from the longest to the shortest.
+ */
+fun cityClockPatterns(city: String, use24h: Boolean): List<String> {
+    val time = if (use24h) "HH:mm" else "h:mm a"
+    val name = "'in ${city.replace("'", "''")}'"
+    return listOf("EEE $time $name", "$time $name", "$time 'there'")
+}
+
 // The place's local time right now.
 fun placeNow(utcOffsetSeconds: Int, nowMillis: Long = System.currentTimeMillis()): LocalDateTime =
     LocalDateTime.ofEpochSecond(nowMillis / 1000 + utcOffsetSeconds, 0, java.time.ZoneOffset.UTC)
