@@ -4,6 +4,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableIntStateOf
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -53,9 +54,14 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // A tap on a warning opens its place, but not again when the screen
+        // turns or the app comes back from the list of recent apps.
+        if (savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) {
+            intent.getStringExtra(PLACE)?.let(vm::open)
+        }
         // Refresh whenever the app comes to the front. The view model skips
         // the network if the forecast is under 10 minutes old.
-        lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.STARTED) { vm.refresh() } }
+        lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.STARTED) { vm.refresh(); vm.moveMyLocation() } }
         setContent {
             val state by vm.state.collectAsStateWithLifecycle()
             val skin = Skins.byId(state.settings.skin)
@@ -107,5 +113,10 @@ class MainActivity : ComponentActivity() {
                 )
             }
         }
+    }
+
+    companion object {
+        /** The [com.peerloom.weatherglass.data.Place.key] to open. */
+        const val PLACE = "place"
     }
 }

@@ -17,6 +17,9 @@ data class Place(
 ) {
     /** False for "My location" until the phone has found where it is. */
     val located get() = !(isCurrent && lat == 0.0 && lon == 0.0)
+
+    /** Stays the same for "My location" when it moves. */
+    val key get() = if (isCurrent) "current" else "$lat,$lon"
 }
 
 @Serializable
@@ -66,7 +69,11 @@ data class Alert(
     val severity: String,
     val ends: String? = null,
     val description: String = "",
-)
+    /** The weather service's number for the warning. Every update of it has a new [id] and the same number. */
+    val number: String? = null,
+) {
+    val key get() = number ?: id
+}
 
 @Serializable
 data class Forecast(

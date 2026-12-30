@@ -188,7 +188,12 @@ fun SettingsSheet(settings: Settings, onDismiss: () -> Unit, onChange: (Settings
         Section("Alerts", on.joinToString("  ·  ").ifEmpty { "Off" }, openSection == "alerts", { toggle("alerts") }) {
             T(look.label("Severe weather (US)"), 13.sp, look.subtle)
             Choice(listOf("On" to true, "Off" to false), settings.alerts) { onChange(settings.copy(alerts = it)) }
-            T("Official warnings from the US National Weather Service, at the top of the screen and as a notification.", 12.sp, look.subtle)
+            T(
+                "Official warnings from the US National Weather Service for all your saved places in the US, at the top of the screen and as a notification. " +
+                    "Weatherglass checks about once an hour, or less often while the phone saves battery, so a warning can come late. This does not replace your phone's emergency alerts. " +
+                    "\"My location\" is where you last opened the app.",
+                12.sp, look.subtle,
+            )
             if (settings.alerts) {
                 T("Notify me about", 12.sp, look.subtle)
                 AlertKind.entries.forEach { k ->

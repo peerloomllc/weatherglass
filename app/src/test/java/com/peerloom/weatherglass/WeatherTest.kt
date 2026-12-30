@@ -22,7 +22,9 @@ import com.peerloom.weatherglass.data.conditionFor
 import com.peerloom.weatherglass.data.conditionLabel
 import com.peerloom.weatherglass.data.hourLabel
 import com.peerloom.weatherglass.data.rainTiming
+import com.peerloom.weatherglass.data.seenAfter
 import com.peerloom.weatherglass.data.temp
+import com.peerloom.weatherglass.data.unseen
 import com.peerloom.weatherglass.data.windText
 import com.peerloom.weatherglass.data.Current
 import com.peerloom.weatherglass.data.Forecast
@@ -130,12 +132,57 @@ class WeatherTest {
     }
 
     @Test fun alertsOnlyAskedForUsPlaces() {
-        assertTrue(Nws.covers(39.74, -104.98)) // Denver
-        assertTrue(Nws.covers(61.2, -149.9)) // Anchorage
-        assertTrue(Nws.covers(21.3, -157.9)) // Honolulu
-        assertTrue(Nws.covers(18.47, -66.1)) // San Juan
-        assertFalse(Nws.covers(48.86, 2.35)) // Paris
-        assertFalse(Nws.covers(-33.9, 151.2)) // Sydney
+        // "My location" has no country, so it goes by the map.
+        fun here(lat: Double, lon: Double) = Nws.covers(Place("My location", lat, lon, isCurrent = true))
+        mapOf(
+            "Denver" to (39.74 to -104.98), "Seattle" to (47.61 to -122.33), "Detroit" to (42.33 to -83.05), "Buffalo" to (42.89 to -78.88),
+            "Eastport" to (44.90 to -66.98), "Key West" to (24.56 to -81.78), "Brownsville" to (25.90 to -97.50), "El Paso" to (31.76 to -106.49),
+            "San Diego" to (32.72 to -117.16), "Anchorage" to (61.2 to -149.9), "Juneau" to (58.30 to -134.42), "Attu" to (52.9 to 172.9),
+            "Honolulu" to (21.3 to -157.9), "San Juan" to (18.47 to -66.1), "Guam" to (13.48 to 144.75), "Saipan" to (15.21 to 145.75),
+            "Pago Pago" to (-14.28 to -170.70),
+        ).forEach { (name, p) -> assertTrue(name, here(p.first, p.second)) }
+        mapOf(
+            "Toronto" to (43.65 to -79.38), "Montreal" to (45.50 to -73.57), "Vancouver" to (49.28 to -123.12), "Winnipeg" to (49.90 to -97.14),
+            "Mexico City" to (19.43 to -99.13), "Monterrey" to (25.69 to -100.32), "Havana" to (23.13 to -82.38), "Nassau" to (25.06 to -77.35),
+            "Santo Domingo" to (18.47 to -69.89), "Apia" to (-13.83 to -171.77), "Paris" to (48.86 to 2.35), "Sydney" to (-33.9 to 151.2),
+        ).forEach { (name, p) -> assertFalse(name, here(p.first, p.second)) }
+        // A searched city goes by its country, also right at the border.
+        assertFalse(Nws.covers(Place("Windsor", 42.30, -83.02, "Ontario, Canada")))
+        assertTrue(Nws.covers(Place("Detroit", 42.33, -83.05, "Michigan, United States")))
+        assertFalse(Nws.covers(Place("Tbilisi", 41.69, 44.83, "Tbilisi, Georgia")))
+        assertTrue(Nws.covers(Place("San Juan", 18.47, -66.11, "San Juan"))) // the search gives no country here
+    }
+
+    private fun alert(id: String, number: String? = null, severity: String = "Severe") = Alert(id, "Flood Warning", "", severity, number = number)
+
+    @Test fun updatesKeepTheNumberOfTheWarning() {
+        fun body(id: String, vtec: String) = """{"features":[{"properties":{"id":"$id","event":"Flood Warning","parameters":{$vtec}}}]}"""
+        val first = Nws.parse(body("a", "\"VTEC\":[\"/O.NEW.KJAX.FL.W.0028.261228T0600Z-261229T0600Z/\"]")).single()
+        val update = Nws.parse(body("b", "\"VTEC\":[\"/O.EXT.KJAX.FL.W.0028.000000T0000Z-261231T0600Z/\"]")).single()
+        assertEquals("KJAX.FL.W.0028", first.key)
+        assertEquals(first.key, update.key)
+        assertEquals("c", Nws.parse(body("c", "")).single().key) // statements have no number
+        assertTrue(Nws.parse(res("alerts.json")).all { it.number != null })
+    }
+
+    @Test fun aWarningIsNewOncePerPlace() {
+        val home = Place("My location", 36.15, -95.99, isCurrent = true)
+        val miami = Place("Miami", 25.77, -80.19, "Florida, United States")
+        val places = listOf(home, miami)
+        var seen = seenAfter(emptySet(), places, home, listOf(alert("a", "W1")))
+        assertTrue(unseen(seen, home, listOf(alert("b", "W1"))).isEmpty()) // an update of the same warning
+        assertTrue(unseen(seen, home.copy(lat = 36.7), listOf(alert("b", "W1"))).isEmpty()) // still "My location" after moving
+        assertEquals(1, unseen(seen, miami, listOf(alert("b", "W1"))).size) // new for the other place
+        assertEquals(1, unseen(seen, home, listOf(alert("c", "W2"))).size)
+        // Checking one place leaves the other's alone.
+        seen = seenAfter(seen, places, miami, emptyList())
+        assertTrue(unseen(seen, home, listOf(alert("b", "W1"))).isEmpty())
+        // More severe than before is news, less severe is not.
+        assertEquals(1, unseen(seen, home, listOf(alert("d", "W1", "Extreme"))).size)
+        assertTrue(unseen(seen, home, listOf(alert("d", "W1", "Minor"))).isEmpty())
+        // Ended warnings, removed places and ids from older versions are forgotten.
+        assertTrue(seenAfter(seen + "urn:oid:1", places, home, emptyList()).isEmpty())
+        assertTrue(seenAfter(seen, listOf(miami), miami, emptyList()).isEmpty())
     }
 
     @Test
@@ -186,7 +233,7 @@ class WeatherTest {
         try {
             for (tag in listOf("en-US", "de-DE", "fr-FR", "ar-EG", "fa-IR")) {
                 Locale.setDefault(Locale.forLanguageTag(tag))
-                assertEquals(tag, "https://api.weather.gov/alerts/active?point=40.7128,-74.0060", Nws.alertsUrl(40.7128, -74.006))
+                assertEquals(tag, "https://api.weather.gov/alerts/active?status=actual&point=40.7128,-74.0060", Nws.alertsUrl(40.7128, -74.006))
                 assertTrue(tag, MapWeather.url(listOf(40.7128 to -74.006, 1.5 to 2.25)).contains("?latitude=40.713,1.500&longitude=-74.006,2.250&"))
             }
         } finally {

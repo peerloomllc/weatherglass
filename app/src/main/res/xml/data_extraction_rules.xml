@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Saved places, the last rough location and settings (Prefs) and the forecasts (Cache) stay on this phone. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="sharedpref" path="weatherglass.xml" />
+        <exclude domain="file" path="forecasts" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="sharedpref" path="weatherglass.xml" />
+        <exclude domain="file" path="forecasts" />
+    </device-transfer>
+</data-extraction-rules>

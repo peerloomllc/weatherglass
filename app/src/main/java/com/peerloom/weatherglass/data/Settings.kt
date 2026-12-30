@@ -73,9 +73,12 @@ class Prefs(context: Context) {
         get() = p.getInt("selected", 0)
         set(v) { p.edit().putInt("selected", v).apply() }
 
-    var seenAlerts: Set<String>
-        get() = p.getStringSet("seenAlerts", emptySet()) ?: emptySet()
-        set(v) { p.edit().putStringSet("seenAlerts", v).apply() }
+    /** Marks [alerts] as seen for [place] and returns the ones that were new. */
+    fun markSeen(place: Place, alerts: List<Alert>): List<Alert> = synchronized(p) {
+        val seen = p.getStringSet("seenAlerts", emptySet()) ?: emptySet()
+        p.edit().putStringSet("seenAlerts", seenAfter(seen, places, place, alerts)).apply()
+        unseen(seen, place, alerts)
+    }
 
     /** Date (yyyy-mm-dd) the freeze alert last fired, so it fires once a night. */
     var lastFreezeDate: String?

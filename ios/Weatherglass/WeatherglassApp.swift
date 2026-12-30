@@ -15,6 +15,10 @@ struct WeatherglassApp: App {
                     if p == .background { model.opens += 1; Background.schedule() }
                     if p == .active { Task { await model.refresh() } }
                 }
+                .onReceive(NotificationShower.shared.$tapped) { id in
+                    guard let id else { return }
+                    Task { NotificationShower.shared.tapped = nil; model.open(id) }
+                }
         }
     }
 }

@@ -20,6 +20,8 @@ import com.peerloom.weatherglass.R
 import com.peerloom.weatherglass.data.Alert
 import com.peerloom.weatherglass.data.alertKind
 import com.peerloom.weatherglass.data.Forecast
+import com.peerloom.weatherglass.data.Nws
+import com.peerloom.weatherglass.data.Place
 import com.peerloom.weatherglass.data.Prefs
 import com.peerloom.weatherglass.data.Repo
 import com.peerloom.weatherglass.data.Settings
@@ -33,19 +35,30 @@ import com.peerloom.weatherglass.widget.Widgets
 import java.util.concurrent.TimeUnit
 
 // Background refresh for the widgets and alerts: hourly, or every 15 minutes
-// while the rain-soon alert is on. Uses the place's saved coordinates and
-// never asks for location in the background.
+// while the rain-soon alert is on. Downloads the forecast for the selected
+// place and checks the warnings for every saved place. Uses the saved
+// coordinates and never asks for location in the background.
 class RefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val repo = Repo(applicationContext)
-        val place = repo.prefs.selectedPlace() ?: return Result.success()
-        if (!place.located) return Result.success()
+        val places = repo.prefs.places.filter { it.located }
+        val selected = repo.prefs.selectedPlace()?.takeIf { it.located }
         val s = repo.prefs.settings
-        val f = repo.refreshIfStale(place, (if (s.rainSoonAlert) 12 else 20) * 60_000L) ?: return Result.retry()
-        Widgets.updateAll(applicationContext)
-        if (s.alerts && !f.alertsFailed) notifyNew(repo, f.alerts.filter { alertKind(it.event) !in s.mutedKinds })
-        yourAlerts(repo, f, s)
-        return Result.success()
+        val f = selected?.let { repo.refreshIfStale(it, (if (s.rainSoonAlert) 12 else 20) * 60_000L) }
+        if (f != null) Widgets.updateAll(applicationContext)
+        if (s.alerts) {
+            // Each new warning with the places it reaches, so one that covers two of them is sent once.
+            val new = linkedMapOf<String, Pair<Alert, MutableList<Place>>>()
+            places.forEach { p ->
+                val found = if (p == selected && f != null) f.alerts.takeUnless { f.alertsFailed } else repo.alerts(p)
+                repo.prefs.markSeen(p, found?.filter { alertKind(it.event) !in s.mutedKinds } ?: return@forEach)
+                    .forEach { a -> new.getOrPut(a.key) { a to mutableListOf() }.second += p }
+            }
+            new.values.forEach { (a, where) -> notifyWarning(a, where) }
+            new.values.minByOrNull { (a, _) -> Nws.severityRank(a.severity) }?.let { (a, where) -> notifyWarning(a, where, bundle = true) }
+        }
+        if (f != null) yourAlerts(repo, f, s)
+        return if (selected != null && f == null) Result.retry() else Result.success()
     }
 
     /** The alerts people switch on themselves: freeze tonight and rain soon. */
@@ -83,30 +96,35 @@ class RefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorke
         NotificationManagerCompat.from(ctx).notify(id, n)
     }
 
-    private fun notifyNew(repo: Repo, alerts: List<Alert>) {
-        val seen = repo.prefs.seenAlerts
-        val fresh = alerts.filter { it.id !in seen }
-        // Forget alerts that have ended so the seen list does not grow forever.
-        repo.prefs.seenAlerts = alerts.map { it.id }.toSet()
-        if (fresh.isEmpty()) return
+    /**
+     * One official warning. A tap opens the (first) place it is for. Android
+     * shows several as one bundle: a tap on [bundle] opens this place too and
+     * leaves the others there.
+     */
+    private fun notifyWarning(a: Alert, places: List<Place>, bundle: Boolean = false) {
         val ctx = applicationContext
         if (ctx.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
+        val id = if (bundle) CHANNEL.hashCode() else a.key.hashCode()
+        val where = places.joinToString(", ") { it.name }
         val open = PendingIntent.getActivity(
-            ctx, 0, Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-            PendingIntent.FLAG_IMMUTABLE,
+            ctx, id,
+            Intent(ctx, MainActivity::class.java).putExtra(MainActivity.PLACE, places.first().key)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        fresh.forEach { a ->
-            val n = NotificationCompat.Builder(ctx, CHANNEL)
-                .setSmallIcon(R.drawable.wx_thunder)
-                .setContentTitle(a.event)
-                .setContentText(a.headline)
-                .setStyle(NotificationCompat.BigTextStyle().bigText(a.headline))
-                .setPriority(NotificationCompat.PRIORITY_HIGH)
-                .setContentIntent(open)
-                .setAutoCancel(true)
-                .build()
-            NotificationManagerCompat.from(ctx).notify(a.id.hashCode(), n)
-        }
+        val n = NotificationCompat.Builder(ctx, CHANNEL)
+            .setSmallIcon(R.drawable.wx_thunder)
+            .setContentTitle(a.event)
+            .setContentText(where)
+            .setStyle(NotificationCompat.BigTextStyle().bigText("$where\n${a.headline}"))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setGroup(CHANNEL)
+            .setGroupSummary(bundle)
+            .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
+            .setContentIntent(open)
+            .setAutoCancel(!bundle)
+            .build()
+        NotificationManagerCompat.from(ctx).notify(id, n)
     }
 
     companion object {
@@ -124,7 +142,7 @@ class RefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorke
 
         fun createChannel(context: Context) {
             val ch = NotificationChannel(CHANNEL, "Severe weather alerts", NotificationManager.IMPORTANCE_HIGH)
-            ch.description = "Official warnings for your place."
+            ch.description = "Official warnings for your saved places in the US."
             val mine = NotificationChannel(MINE, "Your alerts", NotificationManager.IMPORTANCE_DEFAULT)
             mine.description = "Freeze tonight and rain starting soon, when you switch them on in Settings."
             val nm = context.getSystemService(NotificationManager::class.java)
