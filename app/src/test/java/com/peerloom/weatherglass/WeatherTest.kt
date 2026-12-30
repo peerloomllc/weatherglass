@@ -33,6 +33,10 @@ import com.peerloom.weatherglass.data.Day
 import com.peerloom.weatherglass.data.freezeTonight
 import com.peerloom.weatherglass.data.rainSoon
 import com.peerloom.weatherglass.data.donationDue
+import com.peerloom.weatherglass.data.Settings
+import com.peerloom.weatherglass.data.cityClockPatterns
+import com.peerloom.weatherglass.data.rainToday
+import com.peerloom.weatherglass.data.rainText
 import com.peerloom.weatherglass.skin.Skins
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -109,6 +113,12 @@ class WeatherTest {
         assertTrue(f.current.humidity in 0..100)
         assertEquals(7.5, f.days[0].sunHours, 0.001) // 27000 seconds
         assertEquals(0.0, f.days[1].sunHours, 0.001)
+        assertNull(f.days[0].rainMm) // an answer without the daily total
+        val withRain = res("forecast.json").replace("\"uv_index_max\":[", "\"precipitation_sum\":[20.3,null],\"uv_index_max\":[")
+        val days = OpenMeteo.parseForecast(withRain, Place("Berlin", 52.52, 13.41)).days
+        assertEquals(20.3, days[0].rainMm!!, 0.001)
+        assertNull(days[1].rainMm)
+        assertTrue(OpenMeteo.forecastUrl(1.0, 2.0).contains("precipitation_sum"))
     }
 
     @Test fun sunHoursRoundToHalfHours() {
@@ -266,6 +276,36 @@ class WeatherTest {
         assertEquals("2026-11-25", todayOf(saved, after(5, 59))!!.date)
         assertEquals("2026-11-26", todayOf(saved, after(6))!!.date) // midnight there
         assertNull(todayOf(saved, after(72)))
+    }
+
+    @Test
+    fun rainTodayIsTheWholeDay() {
+        // 20.3 mm fell in the afternoon, and the hours left hold none of it.
+        val wet = saved.copy(days = listOf(saved.days[0].copy(rainMm = 20.3), saved.days[1].copy(rainMm = 1.5)))
+        assertEquals("0.80 in", rainText(rainToday(wet, after(5, 30))!!, TempUnit.F)) // 23:30 there
+        assertEquals("1.5 mm", rainText(rainToday(wet, after(6, 1))!!, TempUnit.C)) // past midnight there
+        assertNull(rainToday(saved, after(1))) // saved by an older version
+        assertNull(rainToday(wet, after(72)))
+    }
+
+    @Test
+    fun theHourlyCheckRunsOnlyWhenSomethingUsesIt() {
+        val off = Settings(TempUnit.F, WindUnit.MPH, use24h = false, skin = "mono", alerts = false)
+        assertFalse(off.needsBackground(hasWidget = false))
+        assertTrue(off.needsBackground(hasWidget = true))
+        assertTrue(off.copy(alerts = true).needsBackground(false))
+        assertTrue(off.copy(freezeAlert = true).needsBackground(false))
+        assertTrue(off.copy(rainSoonAlert = true).needsBackground(false))
+        assertTrue(off.copy(shareGadgetbridge = true).needsBackground(false))
+        assertTrue(off.copy(shareApps = true).needsBackground(false))
+    }
+
+    @Test
+    fun cityClockNamesTheCity() {
+        val t = LocalDateTime.parse("2026-12-30T12:04")
+        fun lines(city: String, use24h: Boolean) = cityClockPatterns(city, use24h).map { t.format(java.time.format.DateTimeFormatter.ofPattern(it, Locale.US)) }
+        assertEquals(listOf("Wed 12:04 PM in Tokyo", "12:04 PM in Tokyo", "12:04 PM there"), lines("Tokyo", false))
+        assertEquals("Wed 12:04 in L'Aquila", lines("L'Aquila", true).first())
     }
 
     @Test

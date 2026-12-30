@@ -38,4 +38,12 @@
         android:maxLines="1"
         android:format12Hour="EEE, MMM d"
         android:format24Hour="EEE, MMM d" />
+    <!-- The time in the widget's city, when it differs from the phone's. -->
+    <TextClock
+        android:id="@+id/clock_city"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:fontFamily="monospace"
+        android:maxLines="1"
+        android:visibility="gone" />
 </LinearLayout>

@@ -33,13 +33,13 @@ struct MapSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
-                    Picker("", selection: $layer) { Text("Rain").tag(Layer.rain); Text("Sunshine").tag(Layer.sun) }.pickerStyle(.segmented)
+                    Picker("Map", selection: $layer.withTap) { Text("Rain").tag(Layer.rain); Text("Sunshine").tag(Layer.sun) }.pickerStyle(.segmented)
                     ZStack {
                         RoundedRectangle(cornerRadius: min(look.corner, 16)).fill(look.card)
                         if let g = grid {
                             MapCanvas(g: g, layer: layer, index: layer == .rain ? Int(hour) : day)
                         } else {
-                            T(failed ? "Couldn't load the map. Check your connection." : "Loading…", 14, color: look.subtle)
+                            T(failed ? "Couldn't load the map. Check your connection." : "Loading…", 14, color: look.subtle).multilineTextAlignment(.center)
                         }
                     }
                     .aspectRatio(1, contentMode: .fit)
@@ -48,10 +48,10 @@ struct MapSheet: View {
                         if layer == .rain, g.hours.count > 1 {
                             let i = min(Int(hour), g.hours.count - 1)
                             T(i == 0 ? "Now" : hourLabel(g.hours[i], use24h: settings.use24h), 15, .medium)
-                            Slider(value: $hour, in: 0...Double(g.hours.count - 1), step: 1)
+                            Slider(value: $hour, in: 0...Double(g.hours.count - 1), step: 1).tint(look.accent)
                             Legend(steps: rainSteps, what: "mm of rain per hour")
                         } else if layer == .sun, !g.days.isEmpty {
-                            Picker("", selection: $day) {
+                            Picker("Day", selection: $day.withTap) {
                                 ForEach(g.days.indices, id: \.self) { Text(dayLabel(g.days[$0], today: placeNow(utcOffset))).tag($0) }
                             }.pickerStyle(.segmented)
                             Legend(steps: sunSteps, what: "hours of sunshine")
@@ -64,7 +64,7 @@ struct MapSheet: View {
             .background(look.bgTop)
             .navigationTitle(look.label("Map"))
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .confirmationAction) { TapButton { dismiss() } label: { Text("Done") } } }
             .task {
                 do { grid = try await MapWeather.load(place) } catch { failed = true }
             }

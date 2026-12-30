@@ -8,7 +8,6 @@ import android.net.Uri
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -21,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -30,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -152,15 +153,17 @@ fun AboutSheet(startOn: String? = null, onDismiss: () -> Unit) = Sheet(onDismiss
 private fun AboutSection(title: String, open: Boolean, onToggle: () -> Unit, content: @Composable () -> Unit) {
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(look.skin.corner.dp.coerceAtMost(16.dp))).background(look.card)) {
         Row(
-            Modifier.fillMaxWidth().clickable(onClick = onToggle).padding(horizontal = 16.dp, vertical = 14.dp),
+            Modifier.fillMaxWidth().expander(open, onToggle).padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             T(look.label(title), 15.sp, weight = FontWeight.Medium, modifier = Modifier.weight(1f))
-            T(if (open) "−" else "+", 20.sp, look.subtle)
+            T(if (open) "−" else "+", 20.sp, look.subtle, modifier = Modifier.clearAndSetSemantics { })
         }
         AnimatedVisibility(open) {
-            Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                content()
+            CompositionLocalProvider(LocalLook provides look.inCard()) {
+                Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    content()
+                }
             }
         }
     }
@@ -187,7 +190,7 @@ private fun BtcSheet(onDismiss: () -> Unit) = Sheet(onDismiss) {
         if (!wallet) {
             T(look.label("No Lightning wallet yet?"), 15.sp, weight = FontWeight.Medium)
             WALLETS.forEach { (name, what, url) ->
-                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { open(context, url) }.padding(vertical = 6.dp)) {
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).tap { open(context, url) }.padding(vertical = 6.dp)) {
                     T("$name ↗", 14.sp, weight = FontWeight.Medium)
                     T(what, 13.sp, look.subtle)
                 }
@@ -200,7 +203,7 @@ private fun BtcSheet(onDismiss: () -> Unit) = Sheet(onDismiss) {
 @Composable
 private fun CopyRow(label: String, value: String, hint: String) {
     val context = LocalContext.current
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(look.card).clickable { copy(context, label, value) }.padding(12.dp)) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(look.card).tap { copy(context, label, value) }.padding(12.dp)) {
         T(look.label(label), 13.sp, look.subtle)
         T(value, 14.sp, weight = FontWeight.Medium)
         T("Tap to copy. $hint", 12.sp, look.subtle)
@@ -215,9 +218,9 @@ fun DonationReminder(onDonate: () -> Unit, onClose: () -> Unit) {
         containerColor = look.bgTop,
         title = { T("⚡ Enjoying Weatherglass?", 20.sp, weight = FontWeight.Medium) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 T("Weatherglass is free, with no ads, accounts or subscriptions. If you get value from it, please consider returning value to support development.", 14.sp)
-                T("I already donated", 13.sp, look.subtle, modifier = Modifier.clickable(onClick = onClose))
+                T("I already donated", 13.sp, look.subtle, modifier = Modifier.tap(onClose))
             }
         },
         confirmButton = { Button("Donate", primary = true) { onDonate() } },

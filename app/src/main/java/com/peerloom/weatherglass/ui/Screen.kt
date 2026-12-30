@@ -7,13 +7,13 @@ import com.peerloom.weatherglass.data.Prefs
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -26,6 +26,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
@@ -41,7 +43,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -70,6 +74,7 @@ import com.peerloom.weatherglass.data.oldAge
 import com.peerloom.weatherglass.data.parseLocal
 import com.peerloom.weatherglass.data.placeNow
 import com.peerloom.weatherglass.data.rainText
+import com.peerloom.weatherglass.data.rainToday
 import com.peerloom.weatherglass.data.rainTiming
 import com.peerloom.weatherglass.data.temp
 import com.peerloom.weatherglass.data.tempText
@@ -103,7 +108,7 @@ fun WeatherIcon(code: Int, isDay: Boolean, size: Dp) {
 
 @Composable
 fun SmallIcon(res: Int, desc: String, onClick: () -> Unit) {
-    Box(Modifier.size(44.dp).clip(RoundedCornerShape(22.dp)).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(44.dp).clip(RoundedCornerShape(22.dp)).tap(onClick), contentAlignment = Alignment.Center) {
         Image(painterResource(res), desc, Modifier.size(24.dp), colorFilter = ColorFilter.tint(look.text))
     }
 }
@@ -125,6 +130,7 @@ fun WeatherScreen(
     onRemove: (Int) -> Unit,
     onAdd: (Place) -> Unit,
     onUseLocation: () -> Unit,
+    onLocationClosed: () -> Unit,
     onSearch: (String) -> Unit,
     onSettings: (Settings) -> Unit,
 ) {
@@ -150,12 +156,17 @@ fun WeatherScreen(
             Welcome(onUseLocation = onUseLocation, onPickCity = { showPlaces = true })
         } else {
             PullToRefreshBox(isRefreshing = state.refreshing, onRefresh = onRefresh, modifier = Modifier.fillMaxSize()) {
-                Forecast(state, openKey, onPlaces = { showPlaces = true }, onSettings = { showSettings = true }, onMap = { showMap = true })
+                Forecast(state, openKey, onPlaces = { showPlaces = true }, onSettings = { showSettings = true }, onMap = { showMap = true }, onRetry = onRefresh)
             }
         }
     }
     if (showPlaces) PlacesSheet(state, onDismiss = { showPlaces = false; onSearch("") }, onSelect = { onSelect(it); showPlaces = false },
         onRemove = onRemove, onAdd = { onAdd(it); showPlaces = false; onSearch("") }, onUseLocation = { onUseLocation(); showPlaces = false }, onSearch = onSearch)
+    if (state.locationRefused) MessageDialog(
+        LOCATION_OFF, onLocationClosed,
+        "Open settings" to { openAppSettings(context) },
+        "Search for a city" to { onLocationClosed(); showPlaces = true },
+    )
     if (showSettings) SettingsSheet(state.settings, onDismiss = { showSettings = false }, onChange = onSettings,
         onAbout = { showSettings = false; about = "" })
     if (showMap) state.forecast?.place?.let { MapSheet(it, state.settings) { showMap = false } }
@@ -166,14 +177,14 @@ fun WeatherScreen(
 @Composable
 private fun Welcome(onUseLocation: () -> Unit, onPickCity: () -> Unit) {
     Column(
-        Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(32.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().navigationBarsPadding().padding(32.dp),
         verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         WeatherIcon(2, true, 96.dp)
         Spacer(Modifier.height(24.dp))
         T("Weatherglass", 32.sp, weight = FontWeight.Light)
         Spacer(Modifier.height(8.dp))
-        T("Simple weather. No ads, no accounts, no tracking.", 15.sp, look.subtle)
+        T("Simple weather. No ads, no accounts, no tracking.", 15.sp, look.subtle, align = TextAlign.Center)
         Spacer(Modifier.height(40.dp))
         Button(look.label("Use my location"), primary = true, onClick = onUseLocation)
         Spacer(Modifier.height(12.dp))
@@ -185,15 +196,16 @@ private fun Welcome(onUseLocation: () -> Unit, onPickCity: () -> Unit) {
 fun Button(text: String, primary: Boolean = false, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Box(
         modifier.fillMaxWidth().clip(RoundedCornerShape(look.skin.corner.dp.coerceAtMost(24.dp)))
-            .background(if (primary) look.accent else look.card).clickable(onClick = onClick).padding(vertical = 16.dp),
+            .background(if (primary) look.accent else look.card).tap(onClick).padding(horizontal = 8.dp, vertical = 16.dp),
         contentAlignment = Alignment.Center,
     ) {
-        T(text, 16.sp, if (primary) look.bgTop else look.text, FontWeight.Medium)
+        T(text, 16.sp, if (primary) look.onAccent else look.text, FontWeight.Medium, align = TextAlign.Center)
     }
 }
 
 @Composable
-private fun Forecast(state: UiState, openKey: Int?, onPlaces: () -> Unit, onSettings: () -> Unit, onMap: () -> Unit) {
+private fun Forecast(state: UiState, openKey: Int?, onPlaces: () -> Unit, onSettings: () -> Unit, onMap: () -> Unit, onRetry: () -> Unit) {
+    val context = LocalContext.current
     // Which opening the animation last played for, so scrolling or a refresh
     // does not replay it.
     var played by remember { mutableIntStateOf(0) }
@@ -207,12 +219,12 @@ private fun Forecast(state: UiState, openKey: Int?, onPlaces: () -> Unit, onSett
     ) {
         item {
             Row(Modifier.fillMaxWidth().statusBarsPadding().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Row(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).clickable(onClick = onPlaces).padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).tap(onPlaces).padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (place?.isCurrent == true) {
                         Image(painterResource(R.drawable.ic_location), null, Modifier.size(18.dp), colorFilter = ColorFilter.tint(look.text))
                         Spacer(Modifier.width(6.dp))
                     }
-                    T(place?.name ?: "", 20.sp, weight = FontWeight.Medium, maxLines = 1)
+                    T(place?.name ?: "", 20.sp, weight = FontWeight.Medium, maxLines = if (bigText) Int.MAX_VALUE else 1, modifier = Modifier.weight(1f, fill = false))
                     Image(painterResource(R.drawable.ic_down), "Change place", Modifier.size(22.dp), colorFilter = ColorFilter.tint(look.subtle))
                 }
                 SmallIcon(R.drawable.ic_map, "Map", onMap)
@@ -221,7 +233,16 @@ private fun Forecast(state: UiState, openKey: Int?, onPlaces: () -> Unit, onSett
         }
         if (f == null) {
             item {
-                T(if (state.refreshing) "Getting the forecast…" else state.error ?: "Pull down to load the forecast.", 16.sp, look.subtle, modifier = Modifier.padding(top = 40.dp))
+                Column(Modifier.fillParentMaxHeight(0.8f), verticalArrangement = Arrangement.Center) {
+                    val city = "Search for a city" to onPlaces
+                    val again = "Try again" to onRetry
+                    when (if (state.refreshing) null else state.problem) {
+                        Problem.LOCATION_OFF -> Message(LOCATION_OFF, "Open settings" to { openAppSettings(context) }, city)
+                        Problem.NO_LOCATION -> Message("Could not find your location.", again, city)
+                        Problem.NO_FORECAST -> Message("Could not load the forecast. Check your connection.", again)
+                        null -> Message(if (state.refreshing) "Getting the forecast…" else "Pull down to load the forecast.")
+                    }
+                }
             }
             return@LazyColumn
         }
@@ -235,7 +256,7 @@ private fun Forecast(state: UiState, openKey: Int?, onPlaces: () -> Unit, onSett
         item { Hourly(f, s, now) }
         item { Daily(f, s, now.toLocalDate()) }
         item { Details(f, s) }
-        item { Footer(f, state.error) }
+        item { Footer(f, state.problem != null) }
     }
 }
 
@@ -247,12 +268,12 @@ private fun AlertCard(a: Alert) {
     val ink = Color(if (severe) p.alertText else p.alertMildText)
     Box(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(look.skin.corner.dp))
-            .background(Color(if (severe) p.alert else p.alertMild)).clickable { open = !open }.padding(16.dp),
+            .background(Color(if (severe) p.alert else p.alertMild)).expander(open) { open = !open }.padding(16.dp),
     ) {
         Column {
             T(look.label(a.event), 16.sp, ink, FontWeight.Bold, Modifier.fillMaxWidth(), align = TextAlign.Center)
             Spacer(Modifier.height(8.dp))
-            T(a.headline, 14.sp, ink, maxLines = if (open) Int.MAX_VALUE else 2)
+            T(a.headline, 14.sp, ink, maxLines = if (open || bigText) Int.MAX_VALUE else 2)
             if (open && a.description.isNotBlank()) {
                 Spacer(Modifier.height(8.dp))
                 T(a.description, 14.sp, ink)
@@ -272,13 +293,13 @@ private fun Now(f: Forecast, s: Settings, play: Boolean, onPlayed: () -> Unit) {
         }
         OpeningIcon(c.code, c.isDay, 120.dp, play, onPlayed)
         BigTemp(temp(c.tempC, s.tempUnit))
-        T(look.label(conditionLabel(c.code, c.isDay)), 20.sp)
+        T(look.label(conditionLabel(c.code, c.isDay)), 20.sp, align = TextAlign.Center)
         Spacer(Modifier.height(4.dp))
         val line = listOfNotNull(
             c.reading?.let { "Feels like ${tempText(it.feelsC, s.tempUnit)}" },
-            today?.let { "H ${tempText(it.maxC, s.tempUnit)}  L ${tempText(it.minC, s.tempUnit)}" },
+            today?.let { "H\u00A0${tempText(it.maxC, s.tempUnit)}  L\u00A0${tempText(it.minC, s.tempUnit)}" },
         )
-        T(line.joinToString("  ·  "), 15.sp, look.subtle)
+        T(line.joinToString("  ·  "), 15.sp, look.subtle, align = TextAlign.Center)
     }
 }
 
@@ -299,7 +320,7 @@ private fun Hourly(f: Forecast, s: Settings, now: java.time.LocalDateTime) {
                         WeatherIcon(h.code, h.isDay, 30.dp)
                         Spacer(Modifier.height(6.dp))
                         T(tempText(h.tempC, s.tempUnit), 16.sp, weight = FontWeight.Medium)
-                        T(if (h.rainChance >= 20) "${h.rainChance}%" else " ", 12.sp, look.accent)
+                        T(if (h.rainChance >= 20) "${h.rainChance}%" else " ", 12.sp, look.accentText)
                     }
                 }
             }
@@ -316,20 +337,28 @@ private fun Daily(f: Forecast, s: Settings, today: java.time.LocalDate) {
     Card {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             T(look.label("Next ${days.size} days"), 13.sp, look.subtle)
+            // The columns grow with the phone's text size. When a day no
+            // longer fits on one line, its temperatures get their own.
+            val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+            val twoLines = LocalConfiguration.current.screenWidthDp < 72 + 28 + 24 + 218 * scale
             days.forEach { d ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    T(dayLabel(d.date, today), 16.sp, modifier = Modifier.width(86.dp), maxLines = 1)
+                val name: @Composable (Modifier) -> Unit = { T(dayLabel(d.date, today), 16.sp, modifier = it, maxLines = 1) }
+                val sky: @Composable () -> Unit = {
                     WeatherIcon(d.code, true, 28.dp)
                     // Rain chance on wet days, hours of sun on dry ones.
-                    if (d.rainChance >= 20) {
-                        T("${d.rainChance}%", 12.sp, look.accent, modifier = Modifier.width(48.dp).padding(start = 6.dp))
-                    } else {
-                        T(if (d.sunHours >= 0.5) "☀${sunHoursShort(d.sunHours)}" else "", 12.sp, look.subtle, modifier = Modifier.width(48.dp).padding(start = 6.dp), maxLines = 1)
-                    }
-                    T(tempText(d.minC, s.tempUnit), 15.sp, look.subtle, modifier = Modifier.width(40.dp))
-                    RangeBar(lo, hi, temp(d.minC, s.tempUnit), temp(d.maxC, s.tempUnit), Modifier.weight(1f))
-                    T(tempText(d.maxC, s.tempUnit), 15.sp, weight = FontWeight.Medium, modifier = Modifier.width(44.dp).padding(start = 8.dp))
+                    val side = Modifier.width(48.dp * scale).padding(start = 6.dp)
+                    if (d.rainChance >= 20) T("${d.rainChance}%", 12.sp, look.accentText, modifier = side)
+                    else T(if (d.sunHours >= 0.5) "☀${sunHoursShort(d.sunHours)}" else "", 12.sp, look.subtle, modifier = side, maxLines = 1)
                 }
+                val temps: @Composable RowScope.() -> Unit = {
+                    T(tempText(d.minC, s.tempUnit), 15.sp, look.subtle, modifier = Modifier.width(40.dp * scale))
+                    RangeBar(lo, hi, temp(d.minC, s.tempUnit), temp(d.maxC, s.tempUnit), Modifier.weight(1f))
+                    T(tempText(d.maxC, s.tempUnit), 15.sp, weight = FontWeight.Medium, modifier = Modifier.width(44.dp * scale).padding(start = 8.dp))
+                }
+                if (twoLines) Column {
+                    Row(verticalAlignment = Alignment.CenterVertically) { name(Modifier.weight(1f)); sky() }
+                    Row(verticalAlignment = Alignment.CenterVertically) { temps() }
+                } else Row(verticalAlignment = Alignment.CenterVertically) { name(Modifier.width(86.dp * scale)); sky(); temps() }
             }
         }
     }
@@ -351,7 +380,6 @@ private fun RangeBar(lo: Int, hi: Int, min: Int, max: Int, modifier: Modifier) {
 private fun Details(f: Forecast, s: Settings) {
     val c = nowWeather(f)?.reading
     val d = todayOf(f)
-    val todayHours = f.hours.filter { d != null && it.time.startsWith(d.date) }
     val cells = buildList {
         if (c != null) {
             add("Wind" to "${windText(c.windKmh, s.windUnit)} ${compass(c.windDir)}")
@@ -359,7 +387,7 @@ private fun Details(f: Forecast, s: Settings) {
         }
         if (d != null) {
             add("UV index" to "${d.uvMax.roundToInt()} ${uvWord(d.uvMax)}")
-            if (todayHours.isNotEmpty()) add("Rain today" to rainText(todayHours.sumOf { it.rainMm }, s.tempUnit))
+            rainToday(f)?.let { add("Rain today" to rainText(it, s.tempUnit)) }
             if (d.sunrise.isNotEmpty()) add("Sunrise" to clockLabel(d.sunrise, s.use24h))
             if (d.sunset.isNotEmpty()) add("Sunset" to clockLabel(d.sunset, s.use24h))
             daylightHours(d)?.let { day ->
@@ -369,7 +397,8 @@ private fun Details(f: Forecast, s: Settings) {
         }
     }
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        cells.chunked(2).forEach { row ->
+        val columns = if (bigText) 1 else 2
+        cells.chunked(columns).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 row.forEach { (k, v) ->
                     Card(Modifier.weight(1f)) {
@@ -380,7 +409,7 @@ private fun Details(f: Forecast, s: Settings) {
                         }
                     }
                 }
-                if (row.size == 1) Spacer(Modifier.weight(1f))
+                if (row.size < columns) Spacer(Modifier.weight(1f))
             }
         }
     }
@@ -391,12 +420,12 @@ private fun uvWord(uv: Double) = when {
 }
 
 @Composable
-private fun Footer(f: Forecast, error: String?) {
+private fun Footer(f: Forecast, failed: Boolean) {
     Column(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        if (error != null) T(error, 13.sp, look.accent)
+        if (failed) T("Could not update. Showing the last forecast.", 13.sp, look.accentText, align = TextAlign.Center)
         T("Updated ${ageLabel(f.fetchedAt)}", 13.sp, look.subtle)
-        T("Weather data by Open-Meteo.com", 12.sp, look.subtle)
-        if (f.alerts.isNotEmpty()) T("Alerts from the US National Weather Service", 12.sp, look.subtle)
+        T("Weather data by Open-Meteo.com", 12.sp, look.subtle, align = TextAlign.Center)
+        if (f.alerts.isNotEmpty()) T("Alerts from the US National Weather Service", 12.sp, look.subtle, align = TextAlign.Center)
     }
 }
 

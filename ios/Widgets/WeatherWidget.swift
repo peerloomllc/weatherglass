@@ -120,7 +120,7 @@ private struct Large: View {
                 HStack(spacing: 8) {
                     T(dayLabel(d.date, today: today), 14).frame(width: 84, alignment: .leading).lineLimit(1)
                     WeatherIcon(code: d.code, isDay: true, size: 24)
-                    T(d.rainChance >= 20 ? "\(d.rainChance)%" : "", 12, color: look.accent).frame(width: 34, alignment: .leading)
+                    T(d.rainChance >= 20 ? "\(d.rainChance)%" : "", 12, color: look.accentText).frame(width: 34, alignment: .leading)
                     Spacer()
                     T(tempText(d.minC, s.tempUnit), 14, color: look.subtle)
                     T(tempText(d.maxC, s.tempUnit), 14, .medium).frame(width: 36, alignment: .trailing)

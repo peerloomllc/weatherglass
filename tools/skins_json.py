@@ -12,7 +12,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SRC = os.path.join(HERE, "..", "app", "src", "main", "java", "com", "peerloom", "weatherglass", "skin", "Skin.kt")
 DST = os.path.join(HERE, "..", "ios", "Weatherglass", "skins.json")
 FIELDS = ["bgTop", "bgBottom", "card", "text", "subtle", "accent", "icon"]
-DEFAULTS = {"alert": "0xFFB3261E", "alertMild": "0xFFB26A00", "alertText": "0xFFFFFFFF"}
+DEFAULTS = {"alert": "0xFFB3261E", "alertMild": "0xFFAB6606", "alertText": "0xFFFFFFFF"}
 
 
 def split_args(s):
@@ -61,6 +61,8 @@ def palette(body):
     for k, v in DEFAULTS.items():
         p.setdefault(k, v)
     p.setdefault("alertMildText", p["alertText"])
+    p.setdefault("accentText", p["accent"])
+    p.setdefault("onAccent", p["bgTop"])
     return {k: color(v) for k, v in p.items()}
 
 

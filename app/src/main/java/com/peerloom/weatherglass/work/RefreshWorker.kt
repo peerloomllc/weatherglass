@@ -131,9 +131,18 @@ class RefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorke
         const val CHANNEL = "alerts"
         const val MINE = "mine"
 
-        /** Hourly, or every 15 minutes while the rain-soon alert is on. */
+        /**
+         * Hourly, or every 15 minutes while the rain-soon alert is on. Stops
+         * the check when nothing uses it, so call this whenever a setting or
+         * the widgets change.
+         */
         fun schedule(context: Context) {
-            val minutes = if (Prefs(context).settings.rainSoonAlert) 15L else 60L
+            val s = Prefs(context).settings
+            if (!s.needsBackground(Widgets.placed(context))) {
+                WorkManager.getInstance(context).cancelUniqueWork("refresh")
+                return
+            }
+            val minutes = if (s.rainSoonAlert) 15L else 60L
             val req = PeriodicWorkRequestBuilder<RefreshWorker>(minutes, TimeUnit.MINUTES)
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                 .build()

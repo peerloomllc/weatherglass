@@ -25,6 +25,9 @@ fun todayOf(f: Forecast, nowMillis: Long = System.currentTimeMillis()): Day? {
     return f.days.firstOrNull { it.date == today }
 }
 
+/** Rain for the whole of today at the place, or null when the saved forecast has no total for it. */
+fun rainToday(f: Forecast, nowMillis: Long = System.currentTimeMillis()): Double? = todayOf(f, nowMillis)?.rainMm
+
 /** Warnings that have not ended. One without a readable end time stays. */
 fun activeAlerts(alerts: List<Alert>, nowMillis: Long = System.currentTimeMillis()): List<Alert> = alerts.filter { a ->
     val end = a.ends?.let { runCatching { OffsetDateTime.parse(it).toInstant().toEpochMilli() }.getOrNull() }

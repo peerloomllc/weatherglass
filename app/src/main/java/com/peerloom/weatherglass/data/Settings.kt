@@ -21,7 +21,11 @@ data class Settings(
     val shareGadgetbridge: Boolean = false,
     /** Let apps the person allows read the forecasts (WeatherProvider). */
     val shareApps: Boolean = false,
-)
+) {
+    /** Whether anything uses the hourly check: a widget on the home screen, an alert or sharing. */
+    fun needsBackground(hasWidget: Boolean) =
+        hasWidget || alerts || freezeAlert || rainSoonAlert || shareGadgetbridge || shareApps
+}
 
 // Small key-value settings plus the saved places list. One SharedPreferences
 // file, read by the app, the widgets and the background refresh.

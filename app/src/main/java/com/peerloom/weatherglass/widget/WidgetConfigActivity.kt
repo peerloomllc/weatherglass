@@ -7,7 +7,6 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,6 +32,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -48,6 +49,7 @@ import com.peerloom.weatherglass.ui.Button
 import com.peerloom.weatherglass.ui.LocalLook
 import com.peerloom.weatherglass.ui.Look
 import com.peerloom.weatherglass.ui.T
+import com.peerloom.weatherglass.ui.check
 import com.peerloom.weatherglass.ui.look
 import kotlinx.coroutines.launch
 
@@ -86,7 +88,7 @@ class WidgetConfigActivity : ComponentActivity() {
                             val on = part in picked
                             Row(
                                 Modifier.fillMaxWidth().clip(RoundedCornerShape(skin.corner.coerceAtMost(16).dp)).background(lk.card)
-                                    .clickable { picked = if (on) picked - part else picked + part }.padding(16.dp),
+                                    .check(on) { picked = if (on) picked - part else picked + part }.padding(16.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 T(part.label, 17.sp, modifier = Modifier.weight(1f))
@@ -95,7 +97,7 @@ class WidgetConfigActivity : ComponentActivity() {
                                         .background(if (on) lk.accent else Color.Transparent)
                                         .then(if (on) Modifier else Modifier.background(lk.subtle.copy(alpha = 0.3f))),
                                     contentAlignment = Alignment.Center,
-                                ) { if (on) T("✓", 16.sp, lk.bgTop, FontWeight.Bold) }
+                                ) { if (on) T("✓", with(LocalDensity.current) { 16.dp.toSp() }, lk.onAccent, FontWeight.Bold, Modifier.clearAndSetSemantics { }) }
                             }
                         }
                         Spacer(Modifier.height(10.dp))

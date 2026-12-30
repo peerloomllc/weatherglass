@@ -45,6 +45,8 @@ struct Day: Codable {
     var sunset: String
     var uvMax: Double
     var sunHours: Double = 0
+    /// Rain and melted snow for the whole day, midnight to midnight (nil in forecasts saved before this was added).
+    var rainMm: Double?
 }
 
 struct Quarter: Codable {
@@ -97,6 +99,9 @@ struct Settings: Codable, Equatable {
         let us = ["US", "LR", "MM"].contains(Locale.current.region?.identifier ?? "")
         return Settings(tempUnit: us ? .F : .C, windUnit: us ? .MPH : .KMH, use24h: !us)
     }
+
+    /// Whether anything uses the hourly check: a widget on the phone or an alert.
+    func needsBackground(hasWidget: Bool) -> Bool { hasWidget || alerts || freezeAlert }
 
     // Older saved settings lack newer fields; fill them with defaults.
     init(tempUnit: TempUnit, windUnit: WindUnit, use24h: Bool, skin: String = "mono", alerts: Bool = true, animate: Bool = true) {
