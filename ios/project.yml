@@ -54,6 +54,8 @@ targets:
       properties:
         # Only standard HTTPS, so App Store Connect does not ask about export compliance.
         ITSAppUsesNonExemptEncryption: false
+        # Ask for approximate location only.
+        NSLocationDefaultAccuracyReduced: true
         # Background refresh for alert notifications and widgets.
         UIBackgroundModes: [fetch]
         BGTaskSchedulerPermittedIdentifiers: [com.peerloom.weatherglass.refresh]

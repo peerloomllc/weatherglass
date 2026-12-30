@@ -67,7 +67,8 @@ Weather codes are WMO codes, as used by Open-Meteo.
 15-minute rain amounts for the next few hours. `alerts` are US National
 Weather Service alerts and are empty elsewhere. When the last check for them
 failed, `"alertsFailed": true` is added and `alerts` holds the earlier ones
-that have not ended. Fields may be added later;
+that have not ended. A warning gets a new `id` with every update. Its
+`number`, when it has one, stays the same. Fields may be added later;
 ignore the ones you do not know.
 
 ## 4. Hear about new forecasts

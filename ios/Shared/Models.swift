@@ -11,6 +11,8 @@ struct Place: Codable, Hashable, Identifiable {
     /// The "My location" entry. Its lat/lon is the last fix while the app was open.
     var isCurrent: Bool = false
     var id: String { isCurrent ? "current" : String(format: "%.3f,%.3f", lat, lon) }
+    /// False for "My location" until the phone has found where it is.
+    var located: Bool { !(isCurrent && lat == 0 && lon == 0) }
 }
 
 struct Current: Codable {
@@ -57,6 +59,9 @@ struct Alert: Codable, Identifiable {
     var severity: String
     var ends: String?
     var description: String = ""
+    /// The weather service's number for the warning. Every update of it has a new id and the same number.
+    var number: String?
+    var key: String { number ?? id }
 }
 
 struct Forecast: Codable {

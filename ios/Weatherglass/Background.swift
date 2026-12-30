@@ -33,18 +33,41 @@ enum Background {
 
     static func run() async {
         let store = Store.shared
-        guard let p = store.selectedPlace(), !(p.isCurrent && p.lat == 0 && p.lon == 0),
-              let f = await store.refreshIfStale(p, maxAge: 20 * 60) else { return }
-        WidgetCenter.shared.reloadAllTimelines()
         let s = store.settings
-        if s.alerts && f.alertsFailed != true { Notifier.newAlerts(f.alerts, notify: true) }
-        if s.freezeAlert { Notifier.freeze(f, thresholdC: s.freezeAtC) }
+        let places = store.places.filter(\.located)
+        let selected = store.selectedPlace()
+        var forecast: Forecast?
+        var found: [String: [Alert]] = [:]
+        // The forecast for the selected place and the warnings for all of them,
+        // at the same time: iOS gives the app about 30 seconds.
+        await withTaskGroup(of: (Place, Forecast?, [Alert]?).self) { group in
+            for p in places where p == selected || s.alerts {
+                group.addTask {
+                    if p == selected, let f = await store.refreshIfStale(p, maxAge: 20 * 60) { return (p, f, f.alertsFailed == true ? nil : f.alerts) }
+                    return (p, nil, s.alerts ? await store.alerts(p) : nil)
+                }
+            }
+            for await (p, f, a) in group {
+                if let f { forecast = f }
+                found[p.id] = a
+            }
+        }
+        if forecast != nil { WidgetCenter.shared.reloadAllTimelines() }
+        if s.alerts { await Notifier.newAlerts(places.compactMap { p in found[p.id].map { (p, $0) } }, notify: true) }
+        if s.freezeAlert, let f = forecast { Notifier.freeze(f, thresholdC: s.freezeAtC) }
     }
 }
 
 /// Shows Weatherglass's own notifications while the app is open too.
-final class NotificationShower: NSObject, UNUserNotificationCenterDelegate {
+final class NotificationShower: NSObject, ObservableObject, UNUserNotificationCenterDelegate {
     static let shared = NotificationShower()
+    /// The place of the warning that was tapped.
+    @Published var tapped: String?
+
+    @MainActor func userNotificationCenter(_ c: UNUserNotificationCenter, didReceive r: UNNotificationResponse) async {
+        tapped = r.notification.request.content.userInfo["place"] as? String
+    }
+
     func userNotificationCenter(_ c: UNUserNotificationCenter, willPresent n: UNNotification) async -> UNNotificationPresentationOptions {
         [.banner, .sound, .list]
     }
@@ -55,16 +78,23 @@ enum Notifier {
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in }
     }
 
-    /// Notify about alerts not seen before. In the app (notify false) they are
-    /// only marked seen, since the banner is already on screen.
-    static func newAlerts(_ alerts: [Alert], notify: Bool) {
-        let d = Store.shared.defaults
-        let seen = Set(d.stringArray(forKey: "seenAlerts") ?? [])
-        // Forget alerts that have ended, so the list does not grow forever.
-        d.set(alerts.map(\.id), forKey: "seenAlerts")
+    /// Notify about alerts not seen before, once for an alert that covers
+    /// several places. In the app (notify false) they are only marked seen,
+    /// since the banner is already on screen.
+    @MainActor static func newAlerts(_ found: [(Place, [Alert])], notify: Bool) {
+        let store = Store.shared
+        var seen = store.defaults.stringArray(forKey: "seenAlerts") ?? []
+        var new: [(alert: Alert, places: [Place])] = []
+        for (p, alerts) in found {
+            for a in unseen(seen, p, alerts) {
+                if let i = new.firstIndex(where: { $0.alert.key == a.key }) { new[i].places.append(p) } else { new.append((a, [p])) }
+            }
+            seen = seenAfter(seen, store.places, p, alerts)
+        }
+        store.defaults.set(seen, forKey: "seenAlerts")
         guard notify else { return }
-        for a in alerts where !seen.contains(a.id) {
-            post(id: a.id, title: a.event, body: a.headline, critical: ["Extreme", "Severe"].contains(a.severity))
+        for (a, places) in new {
+            post(id: a.key, title: a.event, body: a.headline, critical: ["Extreme", "Severe"].contains(a.severity), places: places)
         }
     }
 
@@ -90,11 +120,15 @@ enum Notifier {
              body: "Low of \(tempText(h.tempC, s.tempUnit)) around \(hourLabel(h.time, use24h: s.use24h)) in \(f.place.name).", critical: false)
     }
 
-    private static func post(id: String, title: String, body: String, critical: Bool) {
+    private static func post(id: String, title: String, body: String, critical: Bool, places: [Place] = []) {
         let c = UNMutableNotificationContent()
         c.title = title
         c.body = body
         c.sound = .default
+        if let first = places.first {
+            c.subtitle = places.map(\.name).joined(separator: ", ")
+            c.userInfo = ["place": first.id]
+        }
         if critical { c.interruptionLevel = .timeSensitive }
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id, content: c, trigger: nil))
     }

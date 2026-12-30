@@ -56,8 +56,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (!force && cached != null && !cached.alertsFailed && cached.place == p && System.currentTimeMillis() - cached.fetchedAt < 10 * 60_000) return
         _state.update { it.copy(refreshing = true, error = null) }
         viewModelScope.launch {
+            var target = p
             try {
-                var target = p
                 if (p.isCurrent) {
                     Locator.locate(getApplication())?.let { loc ->
                         target = p.copy(lat = loc.latitude, lon = loc.longitude)
@@ -71,17 +71,37 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     return@launch
                 }
                 val f = repo.refresh(target)
-                // Alerts shown on screen count as seen, so the hourly check
-                // does not send a notification for them later.
-                prefs.seenAlerts = prefs.seenAlerts + f.alerts.map { it.id }
-                _state.update { if (it.places.getOrNull(it.selected) == target) it.copy(forecast = f) else it }
+                show(target, f)
                 Widgets.updateAll(getApplication())
             } catch (e: Exception) {
                 _state.update { it.copy(error = "Could not update. Showing the last forecast.") }
+                repo.cache.load(target)?.let { show(target, it) } // may have new warnings
             } finally {
                 _state.update { it.copy(refreshing = false) }
             }
         }
+    }
+
+    private fun show(p: Place, f: Forecast) {
+        // Alerts shown on screen count as seen, so the hourly check
+        // does not send a notification for them later.
+        if (p == place && !f.alertsFailed) prefs.markSeen(p, f.alerts)
+        _state.update { if (it.places.getOrNull(it.selected) == p) it.copy(forecast = f) else it }
+    }
+
+    /** Keeps "My location" up to date while another place is on screen, because its warnings are checked too. */
+    fun moveMyLocation() {
+        val p = _state.value.places.firstOrNull { it.isCurrent } ?: return
+        if (p == place) return // refresh does it
+        viewModelScope.launch {
+            Locator.locate(getApplication())?.let { replacePlace(p, p.copy(lat = it.latitude, lon = it.longitude)) }
+        }
+    }
+
+    /** Opens the place a warning was sent for. */
+    fun open(key: String) {
+        val i = _state.value.places.indexOfFirst { it.key == key }
+        if (i >= 0) select(i)
     }
 
     private fun replacePlace(old: Place, new: Place) {

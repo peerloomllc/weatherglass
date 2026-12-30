@@ -19,6 +19,9 @@ final class AppModel: NSObject, ObservableObject, CLLocationManagerDelegate {
     /// Goes up each time the app goes to the background, so the opening animation plays once per open.
     @Published var opens = 0
     private let location = CLLocationManager()
+    /// When the phone last said where it is.
+    private var locatedAt = Date.distantPast
+    private var askedForLocation = false
     private var searchTask: Task<Void, Never>?
 
     override init() {
@@ -51,37 +54,55 @@ final class AppModel: NSObject, ObservableObject, CLLocationManagerDelegate {
         forecast = store.selectedPlace().flatMap { store.load($0) }
         location.delegate = self
         location.desiredAccuracy = kCLLocationAccuracyKilometer
-        // Debug builds launched with -screenshots YES skip the prompt, for App Store screenshots.
-        if settings.alerts && !UserDefaults.standard.bool(forKey: "screenshots") { Notifier.requestPermission() }
     }
 
     var place: Place? { places[safe: selected] ?? places.first }
 
-    func refresh(force: Bool = false) async {
+    func refresh(force: Bool = false, locate: Bool = true) async {
         guard let p = place, !refreshing else { return }
-        if p.isCurrent && p.lat == 0 && p.lon == 0 { requestLocation(); return }
+        // Look up "My location" again after 15 minutes, also while another place
+        // is on screen, because its warnings are checked too. When it is on
+        // screen, the answer (below) refreshes it.
+        if locate, places.contains(where: \.isCurrent), Date().timeIntervalSince(locatedAt) > 15 * 60, requestLocation(), p.isCurrent { return }
+        guard p.located else { return }
         refreshing = true
         defer { refreshing = false }
         do {
             let f: Forecast
-            if !force, let c = store.load(p), c.alertsFailed != true, Date().timeIntervalSince1970 * 1000 - c.fetchedAt < 600_000 { f = c }
+            if !force, let c = store.load(p), c.place == p, c.alertsFailed != true, Date().timeIntervalSince1970 * 1000 - c.fetchedAt < 600_000 { f = c }
             else { f = try await store.refresh(p) }
             if place?.id == p.id { forecast = f }
             error = nil
-            // The banner shows these, so only mark them seen.
-            if f.alertsFailed != true { Notifier.newAlerts(f.alerts, notify: false) }
+            markSeen(p, f)
             WidgetCenter.shared.reloadAllTimelines()
+            // Alerts are on by default, so ask for notifications once the first
+            // place is there (iOS asks only once). Debug builds launched with
+            // -screenshots YES skip the prompt, for App Store screenshots.
+            if settings.alerts && !UserDefaults.standard.bool(forKey: "screenshots") { Notifier.requestPermission() }
         } catch {
             self.error = "Couldn't update. Showing the last forecast."
+            if place?.id == p.id, let f = store.load(p) { forecast = f; markSeen(p, f) } // may have new warnings
         }
+    }
+
+    /// The banner shows these, so the background check does not send them later.
+    private func markSeen(_ p: Place, _ f: Forecast) {
+        if place?.id == p.id && f.alertsFailed != true { Notifier.newAlerts([(p, f.alerts)], notify: false) }
+    }
+
+    /// Opens the place a warning was sent for.
+    func open(_ id: String) {
+        if let i = places.firstIndex(where: { $0.id == id }) { select(i) }
     }
 
     func select(_ i: Int) {
         selected = i
         store.selected = i
         forecast = place.flatMap { store.load($0) }
-        Task { await refresh() }
+        Task { await idle(); await refresh() }
     }
+
+    private func idle() async { while refreshing { try? await Task.sleep(nanoseconds: 200_000_000) } }
 
     func add(_ p: Place) {
         if let i = places.firstIndex(where: { $0.id == p.id }) { select(i); return }
@@ -99,13 +120,10 @@ final class AppModel: NSObject, ObservableObject, CLLocationManagerDelegate {
     }
 
     func addCurrentLocation() {
-        if let i = places.firstIndex(where: { $0.isCurrent }) { select(i); requestLocation(); return }
+        if let i = places.firstIndex(where: { $0.isCurrent }) { select(i); return }
         places.insert(Place(name: "My location", lat: 0, lon: 0, isCurrent: true), at: 0)
         store.places = places
-        selected = 0
-        store.selected = 0
-        forecast = nil
-        requestLocation()
+        select(0)
     }
 
     func update(_ s: Settings) {
@@ -127,18 +145,27 @@ final class AppModel: NSObject, ObservableObject, CLLocationManagerDelegate {
         }
     }
 
-    // Approximate location only, and only while the app is open.
-    private func requestLocation() {
+    /// Approximate location only, and only while the app is open. True when an answer is on its way.
+    private func requestLocation() -> Bool {
+        let onScreen = place?.isCurrent == true
         switch location.authorizationStatus {
-        case .notDetermined: location.requestWhenInUseAuthorization()
-        case .denied, .restricted: error = "Location is off for Weatherglass. Turn it on in Settings, or pick a city."
-        default: location.requestLocation()
+        case .notDetermined:
+            if onScreen { askedForLocation = true; location.requestWhenInUseAuthorization() }
+            return false
+        case .denied, .restricted:
+            if onScreen && place?.located == false { error = "Location is off for Weatherglass. Turn it on in Settings, or pick a city." }
+            return false
+        default:
+            location.requestLocation()
+            return true
         }
     }
 
     nonisolated func locationManagerDidChangeAuthorization(_ m: CLLocationManager) {
         Task { @MainActor in
-            if places.contains(where: { $0.isCurrent }) && [.authorizedWhenInUse, .authorizedAlways].contains(m.authorizationStatus) {
+            // Also called at launch, when refresh asks for the location itself.
+            if askedForLocation && [.authorizedWhenInUse, .authorizedAlways].contains(m.authorizationStatus) {
+                askedForLocation = false
                 m.requestLocation()
             }
         }
@@ -153,11 +180,21 @@ final class AppModel: NSObject, ObservableObject, CLLocationManagerDelegate {
             places[i].lat = lat
             places[i].lon = lon
             store.places = places
-            if selected == i { await refresh(force: true) }
+            locatedAt = Date()
+            await refreshMyLocation(force: true)
         }
     }
 
+    private func refreshMyLocation(force: Bool) async {
+        await idle()
+        if place?.isCurrent == true { await refresh(force: force, locate: false) }
+    }
+
     nonisolated func locationManager(_ m: CLLocationManager, didFailWithError e: Error) {
-        Task { @MainActor in error = "Couldn't get your location. Pick a city instead." }
+        Task { @MainActor in
+            guard place?.isCurrent == true else { return }
+            if place?.located == false { error = "Couldn't get your location. Pick a city instead." }
+            else { await refreshMyLocation(force: false) } // the last known spot
+        }
     }
 }

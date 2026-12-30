@@ -112,7 +112,7 @@ struct SettingsSheet: View {
                         }
                     }
                 } header: { Text(look.label("Alerts")) } footer: {
-                    Text("Severe weather: official warnings from the US National Weather Service, at the top of the screen and as a notification. Freeze tonight: one note in the evening when tonight's low will reach the temperature you pick. iOS decides when Weatherglass can check in the background, so notifications can come late.")
+                    Text("Severe weather: official warnings from the US National Weather Service for all your saved places in the US, at the top of the screen and as a notification. This does not replace your phone's emergency alerts. “My location” is where you last opened the app. Freeze tonight: one note in the evening when tonight's low will reach the temperature you pick. iOS decides when Weatherglass can check in the background, about once an hour or less often, so notifications can come late.")
                 }
                 .listRowBackground(look.card)
                 Section {
