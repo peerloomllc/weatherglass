@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
-# Release Weatherglass: build a signed APK, then publish it to GitHub, Zapstore
-# and a Nostr announcement, and send the iPhone app to the App Store.
+# Release Weatherglass: build a signed APK and AAB, then publish to GitHub,
+# Zapstore, Google Play and a Nostr announcement, and send the iPhone app to the
+# App Store.
 #
 #   scripts/release.sh            next version (v1.0.0 first, then a patch bump)
 #   scripts/release.sh v1.2.0     a given version
 #
 # Follows ../RELEASE-PIPELINE.md where it applies. Weatherglass is a plain
-# Gradle app plus a native iPhone app (ios/), with no desktop, seeder or Play
+# Gradle app plus a native iPhone app (ios/), with no desktop or seeder
 # builds, so those steps are absent, and the numbering below matches the
 # canonical order. The
 # version comes from the tag (passed to Gradle as APP_VERSION), so there are
@@ -21,6 +22,7 @@
 #   ASC_KEY_ID, ASC_ISSUER_ID, ASC_PRIVATE_KEY_PATH
 #                       App Store Connect API key, for the App Store step
 #                       (the app's ID, ASC_APP_ID, is in app.conf)
+# Google Play uses gcloud's own sign-in (gcloud auth application-default login).
 # Shared steps come from ../peerloom-release/release-lib.sh.
 set -euo pipefail
 
@@ -72,7 +74,7 @@ fi
 # A7: destinations.
 PUBLISH_GITHUB=true; PUBLISH_ZAPSTORE=true; PUBLISH_NOSTR=true
 PUBLISH_PLAY=false; PUBLISH_APP_STORE=false; PUBLISH_DESKTOP=false; PUBLISH_LINUX=false
-PUBLISH_FAILED=false; GITHUB_FAILED=false; ZAPSTORE_FAILED=false; ZAPSTORE_ONLY=false; APP_STORE_FAILED=false
+PUBLISH_FAILED=false; GITHUB_FAILED=false; ZAPSTORE_FAILED=false; ZAPSTORE_ONLY=false; APP_STORE_FAILED=false; PLAY_FAILED=false
 ask() {
   local r
   read -rp "    $1 [Y/n] " r
@@ -81,6 +83,11 @@ ask() {
 echo "==> $APP_NAME $RELEASE_TAG (version code $APP_VERSION_CODE)"
 ask "Publish to GitHub?" || PUBLISH_GITHUB=false
 ask "Publish to Zapstore?" || PUBLISH_ZAPSTORE=false
+if _play_configured; then
+  ask "Upload to Google Play ($PLAY_TRACK track)?" && PUBLISH_PLAY=true
+else
+  echo "    Google Play: not set up (run: gcloud auth application-default login), skipping."
+fi
 if _appstore_configured; then
   ask "Send the iPhone app to the App Store?" && PUBLISH_APP_STORE=true
 else
@@ -93,9 +100,9 @@ _confirm "Release tag will be $RELEASE_TAG - proceed with build?"
 echo "==> Running the unit tests..."
 ./gradlew -q testDebugUnitTest
 
-# 3: signed release APK.
+# 3: signed release APK, and the AAB for Google Play.
 echo "==> Building the signed release APK..."
-./gradlew -q clean assembleRelease
+./gradlew -q clean assembleRelease $($PUBLISH_PLAY && echo bundleRelease)
 BUILT=app/build/outputs/apk/release/app-release.apk
 [ -f "$BUILT" ] || { echo "Error: no signed APK (is the keystore set up?)"; exit 1; }
 APKSIGNER=$(ls -d "${ANDROID_HOME:-$HOME/Android/Sdk}"/build-tools/*/ | sort -V | tail -1)apksigner
@@ -106,6 +113,11 @@ APK_NAME="${ARTIFACT_PREFIX}-${RELEASE_TAG}.apk"
 cp "$BUILT" "$APK_NAME"
 APK_SIZE=$(du -sh "$APK_NAME" | cut -f1)
 AAB_NAME=""
+if $PUBLISH_PLAY; then
+  AAB_NAME="${ARTIFACT_PREFIX}-${RELEASE_TAG}.aab"
+  cp app/build/outputs/bundle/release/app-release.aab "$AAB_NAME"
+  AAB_SIZE=$(du -sh "$AAB_NAME" | cut -f1)
+fi
 echo "==> Built APK: $APK_NAME ($APK_SIZE)"
 
 # 4e: checksum (asks to continue).
@@ -135,6 +147,9 @@ fi
 # 8-9: Zapstore.
 release_install_zsp
 release_publish_zapstore "$REPO_ROOT/$APK_NAME" "$REPO_ROOT/release_notes.md"
+
+# 10: Google Play.
+release_upload_play "$REPO_ROOT/$AAB_NAME" "$REPO_ROOT/release_notes.md"
 
 # 11: App Store. ios/testflight.sh builds on the Mac Mini and uploads; the
 # rest runs here with asc: the version record, What's New, the build and the
