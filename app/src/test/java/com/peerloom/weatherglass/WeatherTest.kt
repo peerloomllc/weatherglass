@@ -408,4 +408,29 @@ class WeatherTest {
         assertTrue(b.cities.any { it.name == "Berlin" })
         assertTrue(b.cities.zipWithNext().all { (a, c) -> a.pop >= c.pop }) // biggest first
     }
+
+    @Test
+    fun widgetFitJoinedLeavesOutPartsThatOverflow() {
+        val measure: (String) -> Float = { it.length * 7.5f }
+        // Wide monospace letters: high/low fits, adding place overflows.
+        assertEquals(
+            "H 72°  L 55°",
+            com.peerloom.weatherglass.widget.fitJoined(listOf("H 72°  L 55°", "Chicago"), 140f, measure = measure),
+        )
+        // Normal width: both fit together.
+        assertEquals(
+            "H 72°  L 55°  ·  Chicago",
+            com.peerloom.weatherglass.widget.fitJoined(listOf("H 72°  L 55°", "Chicago"), 200f, measure = measure),
+        )
+        // Skips an oversized middle part while keeping a shorter later one.
+        assertEquals(
+            "3h ago  ·  Rome",
+            com.peerloom.weatherglass.widget.fitJoined(listOf("3h ago", "H 102°  L 88°", "Rome"), 120f, measure = measure),
+        )
+        // Returns empty when nothing fits.
+        assertEquals(
+            "",
+            com.peerloom.weatherglass.widget.fitJoined(listOf("San Francisco"), 60f, measure = measure),
+        )
+    }
 }
