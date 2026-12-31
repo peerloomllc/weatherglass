@@ -14,6 +14,40 @@ import kotlin.math.cos
 // 10,000 a day, so the grid is only fetched when the map is opened and is
 // kept for 30 minutes.
 
+enum class MapArea(val label: String, val span: Double, val fileName: String) {
+    LOCAL("Local", 2.0, "map_local.json"), // about 450 km across
+    REGION("Region", 5.0, "map_region.json"), // about 1,100 km across
+}
+
+/** Zoom and pan state for the map, in fractions of the canvas width. */
+data class MapViewport(val scale: Float = 1f, val panX: Float = 0f, val panY: Float = 0f) {
+    val isZoomed get() = scale > 1.01f
+
+    fun transform(factor: Float, dx: Float, dy: Float, fx: Float = 0.5f, fy: Float = 0.5f): MapViewport {
+        val next = (scale * factor).coerceIn(MIN_ZOOM, MAX_ZOOM)
+        val ratio = next / scale
+        val maxPan = (next - 1f) / 2f
+        val x = (panX * ratio + (fx - 0.5f) * (1f - ratio) + dx).coerceIn(-maxPan, maxPan)
+        val y = (panY * ratio + (fy - 0.5f) * (1f - ratio) + dy).coerceIn(-maxPan, maxPan)
+        return MapViewport(next, x, y)
+    }
+
+    fun zoomBy(factor: Float) = transform(factor, 0f, 0f, 0.5f, 0.5f)
+
+    fun doubleTap(fx: Float, fy: Float) = if (scale > 1.05f) MapViewport() else transform(2.5f / scale, 0f, 0f, fx, fy)
+
+    /** Maps a normalized grid coordinate [u] (0..1) into canvas pixels for canvas size [w]. */
+    fun px(u: Double, w: Float): Float = ((u - 0.5) * scale + 0.5 + panX).toFloat() * w
+
+    /** Maps a normalized grid coordinate [v] (0..1) into canvas pixels for canvas size [w]. */
+    fun py(v: Double, w: Float): Float = ((v - 0.5) * scale + 0.5 + panY).toFloat() * w
+
+    companion object {
+        const val MIN_ZOOM = 1f
+        const val MAX_ZOOM = 4f
+    }
+}
+
 @Serializable
 data class MapGrid(
     val lat0: Double,
@@ -30,7 +64,7 @@ data class MapGrid(
     /** Hours of sunshine: sun[day][point]. */
     val sun: List<List<Double>>,
 ) {
-    fun lat(row: Int) = lat0 + span - 2 * span * row / (n - 1)
+    fun lat(row: Int) = (lat0 + span - 2 * span * row / (n - 1)).coerceIn(-89.0, 89.0)
     fun lon(col: Int) = lon0 - lonSpan + 2 * lonSpan * col / (n - 1)
     /** Half the width of the area in degrees of longitude, so the area is square on the ground. */
     val lonSpan get() = span / cos(Math.toRadians(lat0)).coerceAtLeast(0.2)
@@ -43,8 +77,10 @@ object MapWeather {
 
     fun points(lat0: Double, lon0: Double, n: Int = N, span: Double = SPAN): List<Pair<Double, Double>> {
         val g = MapGrid(lat0, lon0, span, n, 0, emptyList(), emptyList(), emptyList(), emptyList())
-        return (0 until n).flatMap { r -> (0 until n).map { c -> g.lat(r) to g.lon(c) } }
+        return (0 until n).flatMap { r -> (0 until n).map { c -> g.lat(r) to wrapLon(g.lon(c)) } }
     }
+
+    private fun wrapLon(lon: Double): Double = ((lon + 180.0) % 360.0 + 360.0) % 360.0 - 180.0
 
     fun url(pts: List<Pair<Double, Double>>): String =
         "https://api.open-meteo.com/v1/forecast?latitude=" + pts.joinToString(",") { "%.3f".format(Locale.US, it.first) } +
@@ -64,12 +100,12 @@ object MapWeather {
     }
 
     /** The grid around a place: saved if under 30 minutes old, otherwise downloaded. */
-    fun load(context: Context, place: Place, nowMillis: Long = System.currentTimeMillis()): MapGrid {
-        val file = File(context.cacheDir, "map.json")
+    fun load(context: Context, place: Place, area: MapArea = MapArea.LOCAL, nowMillis: Long = System.currentTimeMillis()): MapGrid {
+        val file = File(context.cacheDir, area.fileName)
         runCatching { json.decodeFromString(MapGrid.serializer(), file.readText()) }.getOrNull()?.let { g ->
-            if (g.lat0 == place.lat && g.lon0 == place.lon && nowMillis - g.fetchedAt < MAX_AGE_MS) return g
+            if (g.lat0 == place.lat && g.lon0 == place.lon && g.span == area.span && nowMillis - g.fetchedAt < MAX_AGE_MS) return g
         }
-        val g = parse(httpGet(url(points(place.lat, place.lon))), place.lat, place.lon, nowMillis)
+        val g = parse(httpGet(url(points(place.lat, place.lon, span = area.span))), place.lat, place.lon, nowMillis, span = area.span)
         runCatching { file.writeText(json.encodeToString(MapGrid.serializer(), g)) }
         return g
     }

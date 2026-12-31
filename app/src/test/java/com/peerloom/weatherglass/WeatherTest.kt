@@ -408,4 +408,39 @@ class WeatherTest {
         assertTrue(b.cities.any { it.name == "Berlin" })
         assertTrue(b.cities.zipWithNext().all { (a, c) -> a.pop >= c.pop }) // biggest first
     }
+
+    @Test
+    fun mapViewportZoomsPansAndClamps() {
+        val base = com.peerloom.weatherglass.data.MapViewport()
+        assertFalse(base.isZoomed)
+        assertEquals(0f, base.px(0.0, 400f), 0.01f)
+        assertEquals(400f, base.px(1.0, 400f), 0.01f)
+
+        // Pinching around (0.75, 0.25) keeps that point under the fingers.
+        val zoomed = base.transform(2f, 0f, 0f, fx = 0.75f, fy = 0.25f)
+        assertTrue(zoomed.isZoomed)
+        assertEquals(2f, zoomed.scale, 0.001f)
+        assertEquals(300f, zoomed.px(0.75, 400f), 0.01f)
+        assertEquals(100f, zoomed.py(0.25, 400f), 0.01f)
+
+        // Panning past the edge clamps so grid edges never leave the canvas.
+        val panned = zoomed.transform(1f, 5f, -5f)
+        assertTrue(panned.px(0.0, 400f) <= 0.01f)
+        assertTrue(panned.py(1.0, 400f) >= 399.99f)
+
+        // Zoom scale is clamped to 1..4, and double-tap toggles between 2.5x and 1x.
+        assertEquals(4f, base.zoomBy(10f).scale, 0.001f)
+        assertEquals(1f, base.zoomBy(0.2f).scale, 0.001f)
+        val dt = base.doubleTap(0.5f, 0.5f)
+        assertEquals(2.5f, dt.scale, 0.001f)
+        assertEquals(1f, dt.doubleTap(0.5f, 0.5f).scale, 0.001f)
+
+        // Region grid spans 5 degrees each way (1,100 km across) and stays within valid lat/lon.
+        val pts = MapWeather.points(52.52, 13.41, span = com.peerloom.weatherglass.data.MapArea.REGION.span)
+        assertEquals(169, pts.size)
+        assertEquals(57.52, pts.first().first, 0.001)
+        assertEquals(47.52, pts.last().first, 0.001)
+        val polar = MapWeather.points(87.0, 178.0, span = com.peerloom.weatherglass.data.MapArea.REGION.span)
+        assertTrue(polar.all { (lat, lon) -> lat in -89.0..89.0 && lon in -180.0..180.0 })
+    }
 }
