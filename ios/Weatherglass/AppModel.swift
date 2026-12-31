@@ -47,7 +47,7 @@ final class AppModel: NSObject, ObservableObject, CLLocationManagerDelegate {
         // check a few seconds after launch, to see its notification.
         if UserDefaults.standard.bool(forKey: "testAlerts") {
             var s = store.settings; s.freezeAlert = true; s.freezeAtC = 30; store.settings = s
-            store.defaults.removeObject(forKey: "lastFreezeDate")
+            store.lastFreezeDate = nil
             Task { try? await Task.sleep(nanoseconds: 4_000_000_000); await Background.run() }
         }
         if let skin = UserDefaults.standard.string(forKey: "seedSkin") {

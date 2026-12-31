@@ -90,7 +90,7 @@ enum Notifier {
     /// since the banner is already on screen.
     @MainActor static func newAlerts(_ found: [(Place, [Alert])], notify: Bool) {
         let store = Store.shared
-        var seen = store.defaults.stringArray(forKey: "seenAlerts") ?? []
+        var seen = store.seenAlerts
         var new: [(alert: Alert, places: [Place])] = []
         for (p, alerts) in found {
             for a in unseen(seen, p, alerts) {
@@ -98,7 +98,7 @@ enum Notifier {
             }
             seen = seenAfter(seen, store.places, p, alerts)
         }
-        store.defaults.set(seen, forKey: "seenAlerts")
+        store.seenAlerts = seen
         guard notify else { return }
         for (a, places) in new {
             post(id: a.key, title: a.event, body: a.headline, critical: ["Extreme", "Severe"].contains(a.severity), places: places)
@@ -113,16 +113,16 @@ enum Notifier {
         let hour = utc.component(.hour, from: now)
         guard (16...21).contains(hour) else { return }
         let today = dayString(now)
-        let d = Store.shared.defaults
-        guard d.string(forKey: "lastFreezeDate") != today else { return }
+        let store = Store.shared
+        guard store.lastFreezeDate != today else { return }
         let startOfHour = utc.date(bySettingHour: hour, minute: 0, second: 0, of: now)!
         let until = utc.date(byAdding: .day, value: 1, to: utc.date(bySettingHour: 10, minute: 0, second: 0, of: now)!)!
         let low = f.hours.compactMap { h in parseLocal(h.time).map { ($0, h) } }
             .filter { $0.0 >= startOfHour && $0.0 <= until }
             .min { $0.1.tempC < $1.1.tempC }
         guard let (_, h) = low, h.tempC <= thresholdC else { return }
-        d.set(today, forKey: "lastFreezeDate")
-        let s = Store.shared.settings
+        store.lastFreezeDate = today
+        let s = store.settings
         post(id: "freeze-\(today)", title: "Freeze tonight",
              body: "Low of \(tempText(h.tempC, s.tempUnit)) around \(hourLabel(h.time, use24h: s.use24h)) in \(f.place.name).", critical: false)
     }
