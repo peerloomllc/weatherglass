@@ -1,20 +1,60 @@
 import Foundation
 
 // Settings, places and the last forecast for each place, shared with the
-// widgets through the app group.
+// widgets through the app group. Places, warning state and forecasts live in
+// excluded folders so iCloud and device backups skip them; settings stay in
+// UserDefaults so skin and units survive a restore.
 
 let appGroup = "group.com.peerloom.weatherglass"
 
 final class Store {
     static let shared = Store()
-    let defaults = UserDefaults(suiteName: appGroup) ?? .standard
-    private let dir: URL = {
+    private let defaults = UserDefaults(suiteName: appGroup) ?? .standard
+    private let dir: URL
+    private let localDir: URL
+
+    init() {
         let base = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroup)
             ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        let d = base.appendingPathComponent("forecasts", isDirectory: true)
-        try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
-        return d
-    }()
+        dir = Self.excludedDir(base.appendingPathComponent("forecasts", isDirectory: true))
+        localDir = Self.excludedDir(base.appendingPathComponent("local", isDirectory: true))
+        migrateFromDefaults()
+    }
+
+    private static func excludedDir(_ url: URL) -> URL {
+        var u = url
+        try? FileManager.default.createDirectory(at: u, withIntermediateDirectories: true)
+        var rv = URLResourceValues()
+        rv.isExcludedFromBackup = true
+        try? u.setResourceValues(rv)
+        return u
+    }
+
+    /// Move location-bearing keys written by older versions out of UserDefaults
+    /// so they drop out of future iCloud backups.
+    private func migrateFromDefaults() {
+        if let d = defaults.data(forKey: "places") {
+            let u = localFile("places")
+            if FileManager.default.fileExists(atPath: u.path) || (try? d.write(to: u, options: .atomic)) != nil {
+                defaults.removeObject(forKey: "places")
+            }
+        }
+        if defaults.object(forKey: "selected") != nil {
+            if FileManager.default.fileExists(atPath: localFile("selected").path) || encodeLocal(defaults.integer(forKey: "selected"), "selected") {
+                defaults.removeObject(forKey: "selected")
+            }
+        }
+        if let seen = defaults.stringArray(forKey: "seenAlerts") {
+            if FileManager.default.fileExists(atPath: localFile("seenAlerts").path) || encodeLocal(seen, "seenAlerts") {
+                defaults.removeObject(forKey: "seenAlerts")
+            }
+        }
+        if let date = defaults.string(forKey: "lastFreezeDate") {
+            if FileManager.default.fileExists(atPath: localFile("lastFreezeDate").path) || encodeLocal(date, "lastFreezeDate") {
+                defaults.removeObject(forKey: "lastFreezeDate")
+            }
+        }
+    }
 
     var settings: Settings {
         get { decode(Settings.self, "settings") ?? .defaults }
@@ -22,13 +62,26 @@ final class Store {
     }
 
     var places: [Place] {
-        get { decode([Place].self, "places") ?? [] }
-        set { encode(newValue, "places") }
+        get { decodeLocal([Place].self, "places") ?? [] }
+        set { encodeLocal(newValue, "places") }
     }
 
     var selected: Int {
-        get { defaults.integer(forKey: "selected") }
-        set { defaults.set(newValue, forKey: "selected") }
+        get { decodeLocal(Int.self, "selected") ?? 0 }
+        set { encodeLocal(newValue, "selected") }
+    }
+
+    var seenAlerts: [String] {
+        get { decodeLocal([String].self, "seenAlerts") ?? [] }
+        set { encodeLocal(newValue, "seenAlerts") }
+    }
+
+    var lastFreezeDate: String? {
+        get { decodeLocal(String.self, "lastFreezeDate") }
+        set {
+            if let v = newValue { encodeLocal(v, "lastFreezeDate") }
+            else { try? FileManager.default.removeItem(at: localFile("lastFreezeDate")) }
+        }
     }
 
     func selectedPlace() -> Place? { let p = places; return p[safe: selected] ?? p.first }
@@ -91,5 +144,17 @@ final class Store {
 
     private func encode<T: Encodable>(_ v: T, _ key: String) {
         if let d = try? JSONEncoder().encode(v) { defaults.set(d, forKey: key) }
+    }
+
+    private func localFile(_ key: String) -> URL { localDir.appendingPathComponent(key + ".json") }
+
+    private func decodeLocal<T: Decodable>(_ t: T.Type, _ key: String) -> T? {
+        (try? Data(contentsOf: localFile(key))).flatMap { try? JSONDecoder().decode(t, from: $0) }
+    }
+
+    @discardableResult
+    private func encodeLocal<T: Encodable>(_ v: T, _ key: String) -> Bool {
+        guard let d = try? JSONEncoder().encode(v) else { return false }
+        return (try? d.write(to: localFile(key), options: .atomic)) != nil
     }
 }
