@@ -23,23 +23,41 @@ struct MapSheet: View {
     var settings: Settings
     /// The place's offset from UTC, so "Today" is the place's today.
     var utcOffset: Int
+    @State private var area = MapArea.local
     @State private var grid: MapGrid?
     @State private var failed = false
     @State private var layer = Layer.rain
     @State private var hour = 0.0
     @State private var day = 0
+    @State private var viewport = MapViewport()
+    @State private var overlayImage: UIImage?
+
+    private var layerIndex: Int { layer == .rain ? Int(hour) : day }
+    private var layerKey: String { "\(grid?.fetchedAt ?? 0)-\(area.rawValue)-\(layer)-\(layerIndex)" }
+
+    private func rebuildOverlay() {
+        guard let g = grid else { overlayImage = nil; return }
+        let values = (layer == .rain ? g.rain : g.sun)[safe: layerIndex] ?? []
+        overlayImage = smooth(values, n: g.n, steps: layer == .rain ? rainSteps : sunSteps)
+    }
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     Picker("Map", selection: $layer.withTap) { Text("Rain").tag(Layer.rain); Text("Sunshine").tag(Layer.sun) }.pickerStyle(.segmented)
-                    ZStack {
+                    Picker("Area", selection: $area.withTap) {
+                        ForEach(MapArea.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                    }.pickerStyle(.segmented)
+                    ZStack(alignment: .bottomTrailing) {
                         RoundedRectangle(cornerRadius: min(look.corner, 16)).fill(look.card)
                         if let g = grid {
-                            MapCanvas(g: g, layer: layer, index: layer == .rain ? Int(hour) : day)
+                            MapCanvas(g: g, image: overlayImage, viewport: $viewport)
+                            ZoomControls(viewport: $viewport).padding(8)
                         } else {
-                            T(failed ? "Couldn't load the map. Check your connection." : "Loading…", 14, color: look.subtle).multilineTextAlignment(.center)
+                            T(failed ? "Couldn't load the map. Check your connection." : "Loading…", 14, color: look.subtle)
+                                .multilineTextAlignment(.center)
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
                         }
                     }
                     .aspectRatio(1, contentMode: .fit)
@@ -65,9 +83,17 @@ struct MapSheet: View {
             .navigationTitle(look.label("Map"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { TapButton { dismiss() } label: { Text("Done") } } }
-            .task {
-                do { grid = try await MapWeather.load(place) } catch { failed = true }
+            .task(id: "\(place.id)-\(area.rawValue)") {
+                grid = nil
+                overlayImage = nil
+                failed = false
+                viewport = MapViewport()
+                do {
+                    grid = try await MapWeather.load(place, area: area)
+                    rebuildOverlay()
+                } catch { failed = true }
             }
+            .onChange(of: layerKey) { _, _ in rebuildOverlay() }
         }
     }
 }
@@ -91,56 +117,138 @@ private struct Legend: View {
     }
 }
 
+private struct ZoomControls: View {
+    @Environment(\.look) var look
+    @Binding var viewport: MapViewport
+
+    private var r: CGFloat { min(look.corner, 10) }
+
+    var body: some View {
+        HStack(alignment: .bottom, spacing: 6) {
+            if viewport.isZoomed {
+                TapButton { viewport = MapViewport() } label: {
+                    T("Reset", 13, .medium)
+                        .padding(.horizontal, 12)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .background(RoundedRectangle(cornerRadius: r).fill(look.bgTop))
+                        .overlay(RoundedRectangle(cornerRadius: r).stroke(look.subtle.opacity(0.45), lineWidth: 1))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Reset map zoom")
+            }
+            VStack(spacing: 6) {
+                button("+", label: "Zoom in", enabled: viewport.scale < MapViewport.maxZoom - 0.01) {
+                    viewport = viewport.zoomBy(1.5)
+                }
+                button("−", label: "Zoom out", enabled: viewport.isZoomed) {
+                    viewport = viewport.zoomBy(1.0 / 1.5)
+                }
+            }
+        }
+    }
+
+    private func button(_ symbol: String, label: String, enabled: Bool, action: @escaping () -> Void) -> some View {
+        TapButton(action: action) {
+            T(symbol, 20, .medium, color: enabled ? look.text : look.subtle)
+                .frame(width: 44, height: 44)
+                .background(RoundedRectangle(cornerRadius: r).fill(look.bgTop))
+                .overlay(RoundedRectangle(cornerRadius: r).stroke(look.subtle.opacity(0.45), lineWidth: 1))
+        }
+        .buttonStyle(.plain)
+        .disabled(!enabled)
+        .accessibilityLabel(label)
+    }
+}
+
 private struct MapCanvas: View {
     @Environment(\.look) var look
     var g: MapGrid
-    var layer: Layer
-    var index: Int
+    var image: UIImage?
+    @Binding var viewport: MapViewport
+    @State private var pinchStart: MapViewport?
+    @State private var dragStart: MapViewport?
 
     var body: some View {
-        let values = (layer == .rain ? g.rain : g.sun)[safe: index] ?? []
-        let image = smooth(values, n: g.n, steps: layer == .rain ? rainSteps : sunSteps)
-        Canvas { ctx, size in
-            let w = size.width
-            func px(_ lon: Float) -> CGFloat { CGFloat((Double(lon) - g.lon0) / g.lonSpan + 1) / 2 * w }
-            func py(_ lat: Float) -> CGFloat { CGFloat((g.lat0 - Double(lat)) / g.span + 1) / 2 * w }
-            if let image { ctx.draw(Image(uiImage: image).interpolation(.high), in: CGRect(x: 0, y: 0, width: w, height: w)) }
-            guard let base = Basemap.shared else { return }
-            func outlines(_ lines: [[Float]], _ color: Color, _ width: CGFloat, dash: [CGFloat] = []) {
-                var path = Path()
-                for l in lines {
-                    var on = false
-                    for k in stride(from: 0, to: l.count - 1, by: 2) {
-                        let p = CGPoint(x: px(l[k]), y: py(l[k + 1]))
-                        let inside = p.x > -w && p.x < 2 * w && p.y > -w && p.y < 2 * w
-                        if inside && on { path.addLine(to: p) } else if inside { path.move(to: p); on = true } else { on = false }
+        GeometryReader { geo in
+            let w = max(geo.size.width, 1)
+            Canvas { ctx, size in
+                let side = size.width
+                func px(_ lon: Float) -> CGFloat { viewport.px(((Double(lon) - g.lon0) / g.lonSpan + 1) / 2, width: side) }
+                func py(_ lat: Float) -> CGFloat { viewport.py(((g.lat0 - Double(lat)) / g.span + 1) / 2, width: side) }
+                if let image {
+                    let rect = CGRect(x: viewport.px(0, width: side), y: viewport.py(0, width: side), width: side * viewport.scale, height: side * viewport.scale)
+                    ctx.draw(Image(uiImage: image).interpolation(.high), in: rect)
+                }
+                let pin = CGPoint(x: px(Float(g.lon0)), y: py(Float(g.lat0)))
+                if let base = Basemap.shared {
+                    func outlines(_ lines: [[Float]], _ color: Color, _ width: CGFloat, dash: [CGFloat] = []) {
+                        var path = Path()
+                        for l in lines {
+                            var prev = CGPoint.zero
+                            var prevIn = false
+                            var hasPrev = false
+                            for k in stride(from: 0, to: l.count - 1, by: 2) {
+                                let p = CGPoint(x: px(l[k]), y: py(l[k + 1]))
+                                let inside = p.x > -side && p.x < 2 * side && p.y > -side && p.y < 2 * side
+                                if hasPrev && (inside || prevIn) {
+                                    if !prevIn { path.move(to: prev) }
+                                    path.addLine(to: p)
+                                } else if inside {
+                                    path.move(to: p)
+                                }
+                                prev = p; prevIn = inside; hasPrev = true
+                            }
+                        }
+                        ctx.stroke(path, with: .color(color), style: StrokeStyle(lineWidth: width, dash: dash))
+                    }
+                    outlines(base.states, look.subtle.opacity(0.45), 0.8, dash: [3, 3])
+                    outlines(base.borders, look.text.opacity(0.6), 1.3)
+                    outlines(base.coast, look.text.opacity(0.75), 1.4)
+                    outlines(base.lakes, look.text.opacity(0.55), 1)
+                    // The biggest cities in view, spaced apart.
+                    var placed = [pin]
+                    for c in base.cities {
+                        if placed.count > 9 { break }
+                        let p = CGPoint(x: px(c.lon), y: py(c.lat))
+                        if p.x < 12 || p.y < 12 || p.x > side - 12 || p.y > side - 12 { continue }
+                        if placed.contains(where: { hypot($0.x - p.x, $0.y - p.y) < 56 }) { continue }
+                        placed.append(p)
+                        ctx.fill(Path(ellipseIn: CGRect(x: p.x - 2.5, y: p.y - 2.5, width: 5, height: 5)), with: .color(look.text.opacity(0.8)))
+                        let label = ctx.resolve(Text(c.name).font(.system(size: 11)).foregroundStyle(look.text))
+                        let sz = label.measure(in: size)
+                        let x = min(max(p.x, sz.width / 2 + 2), side - sz.width / 2 - 2)
+                        var shadow = ctx
+                        shadow.addFilter(.shadow(color: look.card, radius: 3))
+                        shadow.draw(label, at: CGPoint(x: x, y: p.y + 4 + sz.height / 2))
                     }
                 }
-                ctx.stroke(path, with: .color(color), style: StrokeStyle(lineWidth: width, dash: dash))
+                // The place itself.
+                ctx.fill(Path(ellipseIn: CGRect(x: pin.x - 8, y: pin.y - 8, width: 16, height: 16)), with: .color(look.card))
+                ctx.fill(Path(ellipseIn: CGRect(x: pin.x - 6, y: pin.y - 6, width: 12, height: 12)), with: .color(look.accent))
             }
-            outlines(base.states, look.subtle.opacity(0.45), 0.8, dash: [3, 3])
-            outlines(base.borders, look.text.opacity(0.6), 1.3)
-            outlines(base.coast, look.text.opacity(0.75), 1.4)
-            outlines(base.lakes, look.text.opacity(0.55), 1)
-            // The biggest cities in view, spaced apart.
-            var placed = [CGPoint(x: w / 2, y: w / 2)]
-            for c in base.cities {
-                if placed.count > 9 { break }
-                let p = CGPoint(x: px(c.lon), y: py(c.lat))
-                if p.x < 12 || p.y < 12 || p.x > w - 12 || p.y > w - 12 { continue }
-                if placed.contains(where: { hypot($0.x - p.x, $0.y - p.y) < 56 }) { continue }
-                placed.append(p)
-                ctx.fill(Path(ellipseIn: CGRect(x: p.x - 2.5, y: p.y - 2.5, width: 5, height: 5)), with: .color(look.text.opacity(0.8)))
-                let label = ctx.resolve(Text(c.name).font(.system(size: 11)).foregroundStyle(look.text))
-                let sz = label.measure(in: size)
-                let x = min(max(p.x, sz.width / 2 + 2), w - sz.width / 2 - 2)
-                var shadow = ctx
-                shadow.addFilter(.shadow(color: look.card, radius: 3))
-                shadow.draw(label, at: CGPoint(x: x, y: p.y + 4 + sz.height / 2))
+            .contentShape(Rectangle())
+            .onTapGesture(count: 2) { pt in
+                tap()
+                viewport = viewport.doubleTap(fx: pt.x / w, fy: pt.y / w)
             }
-            // The place itself.
-            ctx.fill(Path(ellipseIn: CGRect(x: w / 2 - 8, y: w / 2 - 8, width: 16, height: 16)), with: .color(look.card))
-            ctx.fill(Path(ellipseIn: CGRect(x: w / 2 - 6, y: w / 2 - 6, width: 12, height: 12)), with: .color(look.accent))
+            .simultaneousGesture(
+                MagnifyGesture()
+                    .onChanged { value in
+                        let base = pinchStart ?? viewport
+                        if pinchStart == nil { pinchStart = base }
+                        viewport = base.transform(factor: value.magnification, dx: 0, dy: 0, fx: value.startAnchor.x, fy: value.startAnchor.y)
+                    }
+                    .onEnded { _ in pinchStart = nil }
+            )
+            .gesture(
+                DragGesture(minimumDistance: viewport.isZoomed ? 4 : 10000)
+                    .onChanged { value in
+                        let base = dragStart ?? viewport
+                        if dragStart == nil { dragStart = base }
+                        viewport = base.transform(factor: 1, dx: value.translation.width / w, dy: value.translation.height / w)
+                    }
+                    .onEnded { _ in dragStart = nil }
+            )
         }
     }
 }
