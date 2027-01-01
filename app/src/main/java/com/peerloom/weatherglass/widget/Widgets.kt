@@ -192,12 +192,22 @@ class MediumWidgetReceiver : WeatherWidgetReceiver(MediumWidget())
 class LargeWidgetReceiver : WeatherWidgetReceiver(LargeWidget())
 class ClockWidgetReceiver : WeatherWidgetReceiver(ClockWidget())
 
+/** Joins as many whole [items] with [sep] as fit within [maxWidth], leaving out any that would be cut off. */
+internal fun fitJoined(items: List<String>, maxWidth: Float, sep: String = "  ·  ", measure: (String) -> Float): String {
+    var line = ""
+    for (item in items) {
+        val next = if (line.isEmpty()) item else "$line$sep$item"
+        if (measure(next) <= maxWidth) line = next
+    }
+    return line
+}
+
 /** Measures text as the widget draws it, at the phone's text size, to decide what fits. */
 private class Fit(context: Context, skin: Skin) {
     private val screen = context.resources.displayMetrics
-    private val paint = Paint().apply {
-        typeface = when (skin.font) { Font.SERIF -> Typeface.SERIF; Font.MONO -> Typeface.MONOSPACE; Font.SANS -> Typeface.SANS_SERIF }
-    }
+    private val baseTypeface = when (skin.font) { Font.SERIF -> Typeface.SERIF; Font.MONO -> Typeface.MONOSPACE; Font.SANS -> Typeface.SANS_SERIF }
+    private val regular = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = baseTypeface }
+    private val medium = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.create(baseTypeface, Typeface.BOLD) }
     private fun px(sp: Int) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp.toFloat(), screen)
 
     /** Text this large gets fewer parts, each on its own line. */
@@ -206,9 +216,10 @@ private class Fit(context: Context, skin: Skin) {
     /** A height in dp that suits text of [sp], for the phone's text size. */
     fun grow(dp: Int, sp: Int) = dp * (px(sp) / screen.density / sp).coerceAtLeast(1f)
 
-    fun width(text: String, sp: Int): Float {
-        paint.textSize = px(sp)
-        return paint.measureText(text) / screen.density
+    fun width(text: String, sp: Int, bold: Boolean = false): Float {
+        val p = if (bold) medium else regular
+        p.textSize = px(sp)
+        return p.measureText(text) / screen.density
     }
 
     /** The largest clock size, up to [most], with room for a line of [below] dp under it. Null when there is none. */
@@ -249,8 +260,9 @@ private fun Body(context: Context, d: WData, parts: Set<Part>) {
     room -= lines.size * fit.line
     val showHours = f != null && Part.HOURS in parts && room >= fit.hours
     if (showHours) room -= fit.hours + 8
-    // Very large text leaves no width for a day's name beside its temperatures.
-    val dayFits = !fit.big || fit.width("Tomorrow", 14) + 2 * fit.width("-10°", 14) + 42 <= width
+    // Very large text or wide monospace letters leave no width for a day's name beside its temperatures.
+    val dayFits = fit.width("Tomorrow", 14) + 2 * fit.width("-10°", 14, bold = true) + 42 <= width
+    val dayRainFits = fit.width("Tomorrow", 14) + fit.width("100%  ", 11) + 2 * fit.width("-10°", 14, bold = true) + 42 <= width
     val dayCount = if (f != null && Part.DAYS in parts && dayFits) (room / fit.day).toInt().coerceIn(0, 6) else 0
 
     Column(GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
@@ -269,16 +281,16 @@ private fun Body(context: Context, d: WData, parts: Set<Part>) {
                 Txt(d, tempText(d.now.tempC, d.settings.tempUnit), 34.sp)
             }
             lines.forEach { Txt(d, it, 12.sp, subtle = true) }
-        } else NowRow(context, d, f, d.now, parts)
+        } else NowRow(context, d, f, d.now, parts, fit, width)
         if (showHours) {
             Spacer(GlanceModifier.height(8.dp))
             val most = if (size.width < 200.dp) 3 else 5
-            val n = if (fit.big) (width / (maxOf(fit.width("10pm", 11), fit.width("100°", 13)) + 6)).toInt().coerceIn(1, most) else most
+            val n = (width / (maxOf(fit.width("10pm", 11), fit.width("100°", 13, bold = true)) + 6)).toInt().coerceIn(1, most)
             HoursRow(context, d, f, n, Part.RAIN in parts)
         }
         if (dayCount > 0) {
             Spacer(GlanceModifier.height(6.dp))
-            DaysRows(context, d, f, dayCount, Part.RAIN in parts && !fit.big)
+            DaysRows(context, d, f, dayCount, Part.RAIN in parts && !fit.big && dayRainFits)
         }
     }
 }
@@ -303,7 +315,9 @@ private fun Wide(context: Context, d: WData, f: Forecast?, parts: Set<Part>, fit
     // name of the weather makes way for it.
     val city = Part.CLOCK in parts && d.cityZone != null
     val date = Part.DATE in parts && !city
-    val left = (size.width.value - pad(size)) * 0.46f
+    val width = size.width.value - pad(size)
+    val left = width * 0.46f
+    val col = if (city) (width - left) / 2f else width / 3f
     val most = if (roomy) 34 else 28
     val sp = fit.clockSp(most, if (city) fit.city else if (date) fit.date else 0f, size.height.value - pad(size))
     Row(GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
@@ -319,7 +333,8 @@ private fun Wide(context: Context, d: WData, f: Forecast?, parts: Set<Part>, fit
             // Big enough (40dp and up) to show skins' full pictures, like the die
             // in Tabletop dice, rather than their small plain symbols.
             Icon(context, d, c.code, c.isDay, if (roomy) 48.dp else 42.dp)
-            if (!city && !fit.big) Txt(d, label(d, conditionLabel(c.code, c.isDay)), 12.sp, subtle = true)
+            val cond = label(d, conditionLabel(c.code, c.isDay))
+            if (!city && !fit.big && fit.width(cond, 12) <= col - 2f) Txt(d, cond, 12.sp, subtle = true)
         }
         Column(GlanceModifier.defaultWeight(), horizontalAlignment = Alignment.End) {
             val today = d.today
@@ -333,8 +348,11 @@ private fun Wide(context: Context, d: WData, f: Forecast?, parts: Set<Part>, fit
                     }
                 }
             }
-            val sub = listOfNotNull(d.age, f.place.name.takeIf { Part.PLACE in parts }).joinToString("  ·  ")
-            if (sub.isNotEmpty() && !fit.big) Txt(d, sub, 12.sp, subtle = true)
+            val sub = if (fit.big) "" else fitJoined(
+                listOfNotNull(d.age, f.place.name.takeIf { Part.PLACE in parts }),
+                col - 2f,
+            ) { fit.width(it, 12) }
+            if (sub.isNotEmpty()) Txt(d, sub, 12.sp, subtle = true)
         }
     }
 }
@@ -348,14 +366,19 @@ private fun Compact(context: Context, d: WData, f: Forecast?, parts: Set<Part>, 
     val clock = Part.CLOCK in parts || Part.DATE in parts
     val city = Part.CLOCK in parts && d.cityZone != null
     val date = Part.DATE in parts && !city
+    val width = size.width.value - pad(size)
     val room = size.height.value - pad(size)
-    val sub = f?.let {
-        listOfNotNull(
+    val subSp = if (narrow) 11 else 12
+    val clockSpace = if (clock) fit.width(if (d.settings.use24h) "00:00" else "10:00", 30) + 12 else 0f
+    val subWidth = (width - clockSpace - (if (narrow) 0 else 44) - 2f).coerceAtLeast(0f)
+    val subFitsHeight = !fit.big || (!clock && fit.grow(34, 26) + fit.line <= room)
+    val sub = if (f != null && subFitsHeight) {
+        fitJoined(listOfNotNull(
             d.age,
             d.today?.takeIf { Part.HIGH_LOW in parts }?.let { t -> "${tempText(t.maxC, d.settings.tempUnit)} / ${tempText(t.minC, d.settings.tempUnit)}" },
-            it.place.name.takeIf { Part.PLACE in parts },
-        ).joinToString("  ·  ")
-    }?.takeIf { !fit.big || !clock && fit.width(it, 12) <= size.width.value - pad(size) - (if (narrow) 0 else 44) && fit.grow(34, 26) + fit.line <= room } ?: ""
+            f.place.name.takeIf { Part.PLACE in parts },
+        ), subWidth) { fit.width(it, subSp) }
+    } else ""
     Row(GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
         if (clock) {
             val sp = fit.clockSp(30, if (city) fit.city else if (date) fit.date else 0f, room)
@@ -432,21 +455,29 @@ private fun Clock(context: Context, d: WData, fit: Fit, time: Boolean, date: Boo
 }
 
 @Composable
-private fun NowRow(context: Context, d: WData, f: Forecast, c: NowWeather, parts: Set<Part>) {
+private fun NowRow(context: Context, d: WData, f: Forecast, c: NowWeather, parts: Set<Part>, fit: Fit, width: Float) {
     val today = d.today
+    val temp = tempText(c.tempC, d.settings.tempUnit)
+    val colWidth = (width - 44 - 10 - fit.width(temp, 34) - 12 - 2f).coerceAtLeast(0f)
     Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Icon(context, d, c.code, c.isDay, 44.dp)
         Spacer(GlanceModifier.width(10.dp))
-        Txt(d, tempText(c.tempC, d.settings.tempUnit), 34.sp)
+        Txt(d, temp, 34.sp)
         Spacer(GlanceModifier.width(12.dp))
         Column(GlanceModifier.defaultWeight()) {
-            Txt(d, label(d, conditionLabel(c.code, c.isDay)), 14.sp, bold = true)
-            val sub = listOfNotNull(
+            val cond = label(d, conditionLabel(c.code, c.isDay))
+            val condSp = when {
+                fit.width(cond, 14, bold = true) <= colWidth -> 14
+                fit.width(cond, 12, bold = true) <= colWidth -> 12
+                else -> 0
+            }
+            if (condSp > 0) Txt(d, cond, condSp.sp, bold = true)
+            val sub = fitJoined(listOfNotNull(
                 d.age,
                 today?.takeIf { Part.HIGH_LOW in parts }?.let { "H ${tempText(it.maxC, d.settings.tempUnit)}  L ${tempText(it.minC, d.settings.tempUnit)}" },
                 today?.takeIf { Part.RAIN in parts && it.rainChance >= 20 }?.let { "Rain ${it.rainChance}%" },
                 f.place.name.takeIf { Part.PLACE in parts },
-            ).joinToString("  ·  ")
+            ), colWidth) { fit.width(it, 12) }
             if (sub.isNotEmpty()) Txt(d, sub, 12.sp, subtle = true)
         }
     }

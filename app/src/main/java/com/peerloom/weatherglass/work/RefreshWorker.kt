@@ -12,7 +12,9 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
@@ -137,6 +139,7 @@ class RefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorke
          * the widgets change.
          */
         fun schedule(context: Context) {
+            watchFontScale(context)
             val s = Prefs(context).settings
             if (!s.needsBackground(Widgets.placed(context))) {
                 WorkManager.getInstance(context).cancelUniqueWork("refresh")
@@ -149,6 +152,32 @@ class RefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorke
             WorkManager.getInstance(context).enqueueUniquePeriodicWork("refresh", ExistingPeriodicWorkPolicy.UPDATE, req)
         }
 
+        /**
+         * Watches the phone's font-scale setting while at least one widget is
+         * placed so widgets redraw right away even if Android closed the app.
+         */
+        fun watchFontScale(context: Context, append: Boolean = false) {
+            val wm = WorkManager.getInstance(context)
+            if (!Widgets.placed(context)) {
+                wm.cancelUniqueWork("font_scale")
+                return
+            }
+            val req = OneTimeWorkRequestBuilder<FontScaleWorker>()
+                .setConstraints(
+                    Constraints.Builder()
+                        .addContentUriTrigger(android.provider.Settings.System.getUriFor(android.provider.Settings.System.FONT_SCALE), false)
+                        .setTriggerContentUpdateDelay(0, TimeUnit.MILLISECONDS)
+                        .setTriggerContentMaxDelay(1, TimeUnit.SECONDS)
+                        .build(),
+                )
+                .build()
+            wm.enqueueUniqueWork(
+                "font_scale",
+                if (append) ExistingWorkPolicy.APPEND_OR_REPLACE else ExistingWorkPolicy.KEEP,
+                req,
+            )
+        }
+
         fun createChannel(context: Context) {
             val ch = NotificationChannel(CHANNEL, "Severe weather alerts", NotificationManager.IMPORTANCE_HIGH)
             ch.description = "Official warnings for your saved places in the US."
@@ -158,5 +187,15 @@ class RefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorke
             nm.createNotificationChannel(ch)
             nm.createNotificationChannel(mine)
         }
+    }
+}
+
+class FontScaleWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result {
+        if (Widgets.placed(applicationContext)) {
+            Widgets.updateAll(applicationContext)
+            RefreshWorker.watchFontScale(applicationContext, append = true)
+        }
+        return Result.success()
     }
 }
