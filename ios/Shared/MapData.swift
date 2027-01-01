@@ -6,6 +6,42 @@ import Foundation
 // 30 minutes, drawn over built-in Natural Earth outlines (basemap.bin, the
 // Android app's own file).
 
+enum MapArea: String, CaseIterable {
+    case local = "Local" // about 450 km across
+    case region = "Region" // about 1,100 km across
+    var span: Double { self == .local ? 2.0 : 5.0 }
+    var fileName: String { self == .local ? "map_local.json" : "map_region.json" }
+}
+
+/// Zoom and pan state for the map, in fractions of the canvas width.
+struct MapViewport: Equatable {
+    static let minZoom = 1.0
+    static let maxZoom = 4.0
+    var scale = 1.0
+    var panX = 0.0
+    var panY = 0.0
+
+    var isZoomed: Bool { scale > 1.01 }
+
+    func transform(factor: Double, dx: Double, dy: Double, fx: Double = 0.5, fy: Double = 0.5) -> MapViewport {
+        let next = min(max(scale * factor, Self.minZoom), Self.maxZoom)
+        let ratio = next / scale
+        let maxPan = (next - 1) / 2
+        let x = min(max(panX * ratio + (fx - 0.5) * (1 - ratio) + dx, -maxPan), maxPan)
+        let y = min(max(panY * ratio + (fy - 0.5) * (1 - ratio) + dy, -maxPan), maxPan)
+        return MapViewport(scale: next, panX: x, panY: y)
+    }
+
+    func zoomBy(_ factor: Double) -> MapViewport { transform(factor: factor, dx: 0, dy: 0) }
+
+    func doubleTap(fx: Double, fy: Double) -> MapViewport {
+        scale > 1.05 ? MapViewport() : transform(factor: 2.5 / scale, dx: 0, dy: 0, fx: fx, fy: fy)
+    }
+
+    func px(_ u: Double, width: CGFloat) -> CGFloat { CGFloat((u - 0.5) * scale + 0.5 + panX) * width }
+    func py(_ v: Double, width: CGFloat) -> CGFloat { CGFloat((v - 0.5) * scale + 0.5 + panY) * width }
+}
+
 struct MapGrid: Codable {
     var lat0, lon0, span: Double
     var n: Int
@@ -15,23 +51,26 @@ struct MapGrid: Codable {
     var days: [String]
     var sun: [[Double]] // hours of sun: sun[day][point]
 
-    func lat(_ row: Int) -> Double { lat0 + span - 2 * span * Double(row) / Double(n - 1) }
+    func lat(_ row: Int) -> Double { min(max(lat0 + span - 2 * span * Double(row) / Double(n - 1), -89), 89) }
     func lon(_ col: Int) -> Double { lon0 - lonSpan + 2 * lonSpan * Double(col) / Double(n - 1) }
     var lonSpan: Double { span / max(cos(lat0 * .pi / 180), 0.2) }
 }
 
 enum MapWeather {
     static let n = 13
-    static let span = 2.0
 
-    static func load(_ place: Place) async throws -> MapGrid {
-        let file = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("map.json")
+    private static func wrapLon(_ lon: Double) -> Double {
+        ((lon + 180).truncatingRemainder(dividingBy: 360) + 360).truncatingRemainder(dividingBy: 360) - 180
+    }
+
+    static func load(_ place: Place, area: MapArea = .local) async throws -> MapGrid {
+        let file = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent(area.fileName)
         if let d = try? Data(contentsOf: file), let g = try? JSONDecoder().decode(MapGrid.self, from: d),
-           g.lat0 == place.lat, g.lon0 == place.lon, Date().timeIntervalSince1970 * 1000 - g.fetchedAt < 30 * 60_000 {
+           g.lat0 == place.lat, g.lon0 == place.lon, g.span == area.span, Date().timeIntervalSince1970 * 1000 - g.fetchedAt < 30 * 60_000 {
             return g
         }
-        var g = MapGrid(lat0: place.lat, lon0: place.lon, span: span, n: n, fetchedAt: 0, hours: [], rain: [], days: [], sun: [])
-        let pts = (0..<n).flatMap { r in (0..<n).map { c in (g.lat(r), g.lon(c)) } }
+        var g = MapGrid(lat0: place.lat, lon0: place.lon, span: area.span, n: n, fetchedAt: 0, hours: [], rain: [], days: [], sun: [])
+        let pts = (0..<n).flatMap { r in (0..<n).map { c in (g.lat(r), wrapLon(g.lon(c))) } }
         let url = "https://api.open-meteo.com/v1/forecast?latitude=" + pts.map { String(format: "%.3f", $0.0) }.joined(separator: ",") +
             "&longitude=" + pts.map { String(format: "%.3f", $0.1) }.joined(separator: ",") +
             "&hourly=precipitation&daily=sunshine_duration&forecast_hours=12&forecast_days=3&timezone=auto"
